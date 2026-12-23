@@ -39,7 +39,8 @@ Game.teams = (function () {
     alive.A = c.teamA.players; alive.B = c.teamB.players; over = false;
     pickRole();
     if (Game.bots) Game.bots.respawnAll();
-    if (Game.weapons) Game.weapons.reset();
+    Game.resources.reset();
+    Game.objects.reset();
     if (Game.player) Game.player.respawn();
     if (Game.ui) Game.ui.toast("New round - you are on Team " + api.role, 3);
   }

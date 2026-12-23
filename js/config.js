@@ -6,14 +6,17 @@ Game.device = {
   mobile: /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform))
 };
 
+const limited = navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4;
+Game.device.tier = limited ? "low" : Game.device.mobile ? "medium" : "high";
+
 Game.config = {
   seed: 7,                       // same seed = same map every time (one fixed map)
-  debugMarkers: true,            // show coloured markers for spawns, sites, bike spots
+  debugMarkers: false,            // show coloured markers for spawns, sites, bike spots
 
-  map: { size: 1500, half: 750, resolution: Game.device.mobile ? 150 : 250 },   // grid of the ground (250 = about 6 m squares)   // 1.5 km x 1.5 km prototype map, 150x150 grid (10 m squares)
+  map: { size: 1500, half: 750, resolution: limited || Game.device.mobile ? 150 : 250 },   // grid of the ground (250 = about 6 m squares)   // 1.5 km x 1.5 km prototype map, 150x150 grid (10 m squares)
 
   teamA: { spawn: { x: -488, z: -518 }, players: 20, guns: 5, gunRounds: 30 },
-  teamB: { base: { x: 450, z: 450 }, players: 5 },
+  teamB: { base: { x: 450, z: 450 }, players: 5, gunRounds: 90 },
 
   bikes: { total: 6, perSide: 3, spotsPerSide: 10, debugBike: false },   // 2 bikes per side as designed; debugBike adds 1 extra at the camp (turn off for real matches)  // 2 per side picked from 10 possible spots
   // Named places (settlements). fx/fz = position from -1 to 1 across the half-map, radius = how far buildings spread, types = which
@@ -52,13 +55,15 @@ Game.config = {
   ],
   roads: { enabled: true, extraLinks: 1.0 },
 
-  helicopterMissiles: 4,
+  supplyKits: 25,
+  helicopterMissiles: 3,
 
   // Turn things off here if the game feels slow
   // scale: 1 = full sharpness, 1.5 = drawn at 2/3 size then stretched (much faster on phones)
-  quality: Game.device.mobile ? { shadows: false, shadowDistance: 80, scatter: true, scale: 1.6, buildingScale: 0.6, post: false, grass: 0.5 }
+  quality: limited ? { shadows: false, scatter: true, scale: 1.6, buildingScale: 0.6, post: false, grass: 0.3 }
+                              : Game.device.mobile ? { shadows: false, shadowDistance: 80, scatter: true, scale: 1.25, buildingScale: 0.8, post: false, grass: 0.5 }
                               : { shadows: true, shadowDistance: 180, scatter: true, scale: 1, buildingScale: 1, post: true, grass: 1 },   // buildingScale: share of buildings kept per place
-  scatterDensity: Game.device.mobile ? 0.5 : 1,   // 1 = normal, 0.5 = half as many plants/rocks, 2 = double
+  scatterDensity: limited ? 0.32 : Game.device.mobile ? 0.5 : 1,   // 1 = normal, 0.5 = half as many plants/rocks, 2 = double
 
   // 3D model files. Put the .glb file in the models/ folder and write its name here, e.g. cactus: "cactus.glb".
   // null = use the built-in placeholder shape.

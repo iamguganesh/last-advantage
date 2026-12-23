@@ -91,7 +91,7 @@ Game.effects = (function () {
 
   // ---------- 3 + 4. blowing sand and dust motes ----------
   function particles() {
-    const mobile = Game.device && Game.device.mobile;
+    const mobile = Game.device.tier !== "high";
     windEmit = BABYLON.MeshBuilder.CreateBox("windEmit", { size: 0.1 }, scene); windEmit.isVisible = false; windEmit.isPickable = false;
     windPS = new BABYLON.ParticleSystem("windDust", mobile ? 200 : 520, scene);
     windPS.particleTexture = softDot("windDot"); windPS.emitter = windEmit;
@@ -126,7 +126,7 @@ Game.effects = (function () {
   // ---------- 5. fires ----------
   function makeFires() {
     const list = (Game.settlements && Game.settlements.fires) || [];
-    const mobile = Game.device && Game.device.mobile, dot = softDot("fireDot");
+    const mobile = Game.device.tier !== "high", dot = softDot("fireDot");
     const barrelMat = new BABYLON.StandardMaterial("fireBarrelMat", scene);
     barrelMat.diffuseColor = new BABYLON.Color3(0.30, 0.18, 0.12); barrelMat.specularColor = new BABYLON.Color3(0.1, 0.1, 0.1);
     const glowMat = new BABYLON.StandardMaterial("fireGlowMat", scene);
@@ -161,7 +161,7 @@ Game.effects = (function () {
     const cols = [[0.55, 0.14, 0.10], [0.30, 0.38, 0.25], [0.25, 0.32, 0.45], [0.62, 0.55, 0.38]];
     let n = 0;
     for (const b of Game.buildings.list) {
-      if (n >= (Game.device && Game.device.mobile ? 4 : 12)) break;
+      if (n >= (Game.device.tier !== "high" ? 4 : 12)) break;
       const sp = b.spec;
       if (!b.hasRoof || sp.gable || sp.type === 3 || Math.abs(Math.floor(sp.x * 13 + sp.z * 7)) % 5 > 1) continue;
       const cs = Math.cos(sp.yaw || 0), sn = Math.sin(sp.yaw || 0), lx = sp.w / 2 - 0.5, lz = sp.d / 2 - 0.5;
@@ -197,7 +197,7 @@ Game.effects = (function () {
       windEmit.position.set(p.x, Game.world.heightAt(p.x, p.z) + 0.1, p.z);
       const gust = 0.75 + 0.45 * Math.sin(t * 0.45) + 0.25 * Math.sin(t * 1.3 + 2), sp = (Game.player && Game.player.state ? Game.player.state.speed : 0) || 0;
       windPS.direction1.set(WIND[0] * 2 * gust, 0, WIND[2] * 2 * gust); windPS.direction2.set(WIND[0] * 3.2 * gust, 0.35, WIND[2] * 3.2 * gust);
-      windPS.emitRate = (Game.device && Game.device.mobile ? 40 : 100) * (0.5 + gust * 0.7) + sp * 3;
+      windPS.emitRate = (Game.device.tier !== "high" ? 40 : 100) * (0.5 + gust * 0.7) + sp * 3;
     }
     lod -= dt;
     if (lod <= 0) {                                                                // every 0.4 s: switch things on or off by distance

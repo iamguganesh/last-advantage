@@ -125,12 +125,18 @@ Game.world = (function () {
 
   // Sand surface, painted in code: fine grains (colour) + wind ripples (bump). Tiles repeat; fog and mip-mapping hide the repeat.
   function applySandTextures(scene, mat) {
-    const TAU = 6.283185, anis = 8;
+    const TAU = 6.283185, anis = Game.device.tier === "low" ? 2 : 8;
     // fine grains: light, dark and mineral specks, slightly warm
-    const GS = 512, gtex = new BABYLON.DynamicTexture("sandGrain", { width: GS, height: GS }, scene, true);
+    const GS = anis === 2 ? 256 : 512, gtex = new BABYLON.DynamicTexture("sandGrain", { width: GS, height: GS }, scene, true);
     const gctx = gtex.getContext(), gimg = gctx.createImageData(GS, GS), gr = U.rng(C.seed + 99);
     for (let i = 0; i < GS * GS; i++) {
       let v = 0.90 + (gr() - 0.5) * 0.16;
+      // Seamless wind-sorted streaks and small pockets of darker mineral grains.
+      const u = (i % GS) / GS, w = Math.floor(i / GS) / GS;
+      const drift = Math.sin(TAU * (2*u + w)) * .18 + Math.sin(TAU * (u - 3*w)) * .09;
+      const ridge = Math.cos(TAU * (6*u + drift));
+      const pocket = Math.sin(TAU * (9*u + 7*w)) * Math.cos(TAU * (5*u - 11*w));
+      v += .033 * ridge - .08 * Math.max(0, pocket - .35);
       const r = gr();
       if (r < 0.012) v *= 0.55; else if (r > 0.992) v = Math.min(1.1, v * 1.15);
       const o = i * 4;
@@ -142,7 +148,7 @@ Game.world = (function () {
     gtex.anisotropicFilteringLevel = anis;
 
     // wind ripples: 24 across a 12 m tile, wobbly, with a gentle windward slope and a steep lee side, plus faint cross ripples
-    const NS = 512, h = new Float32Array(NS * NS), nr = U.rng(C.seed + 123);
+    const NS = GS, h = new Float32Array(NS * NS), nr = U.rng(C.seed + 123);
     for (let y = 0; y < NS; y++) for (let x = 0; x < NS; x++) {
       const u = x / NS, v = y / NS;
       const warp = 0.30 * Math.sin(TAU * (2 * u + 3 * v) + 1.3) + 0.18 * Math.sin(TAU * (5 * u - 2 * v) + 0.4) + 0.10 * Math.sin(TAU * (9 * v + 4 * u));

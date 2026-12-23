@@ -6,7 +6,7 @@
 Game.ui = (function () {
   const input = { moveX: 0, moveY: 0, lookX: 0, lookY: 0, fire: false, aim: false, sprint: false };
   const touch = !!Game.device.mobile || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
-  let hud = null, touchUI = null, playBtn = null, xhair = null, ammoNum = null, ammoSub = null, healthFill = null, healthNum = null;
+  let hud = null, touchUI = null, brief = null, xhair = null, ammoNum = null, ammoSub = null, healthFill = null, healthNum = null;
   let teamEl = null, toastEl = null, promptEl = null, bannerEl = null, dmgEl = null, bannerT = 0, dmgT = 0, hitEl = null, joyBase = null, joyKnob = null;
   let shown = false, gap = 8, toastT = 0, hitT = 0, health = 100, teamA = null, teamB = null, lastAmmo = "", lastSub = "";
 
@@ -137,14 +137,27 @@ Game.ui = (function () {
     teamA = cfg.teamA ? cfg.teamA.players : 20; teamB = cfg.teamB ? cfg.teamB.players : 5;
     renderTeam();
 
-    if (touch) {
-      buildTouch();
-      playBtn = el("div", null, document.body, "TAP TO PLAY"); playBtn.id = "laPlay"; playBtn.style.display = "block";
-      playBtn.addEventListener("click", () => Game.player.enter());
-    }
+    if (touch) buildTouch();
+    brief = document.getElementById("brief");
+    const deploy = document.getElementById("deploy");
+    deploy.disabled = false;
+    deploy.addEventListener("click", () => {
+      deploy.blur();
+      Game.player.enter();
+    });
+    briefing();
   }
 
-  function renderTeam() { teamEl.innerHTML = "TEAM A alive: <b>" + teamA + "</b><br>TEAM B alive: <b>" + teamB + "</b>"; }
+  function briefing() {
+    const team = Game.teams.role;
+    document.getElementById("side").textContent = "TEAM " + team + "  /  20 VS 5  /  LOCAL";
+    document.getElementById("orders").textContent = (team === "A"
+      ? "Five rifles for twenty people. Claim one at camp or reach the depot at R. Eliminate Team B."
+      : "Defend the base and eliminate Team A. Conserve your ammunition.") +
+      (touch ? " Tap USE to interact." : " Press E to interact and M for the map.");
+  }
+
+  function renderTeam() { teamEl.innerHTML = "You · Team " + Game.teams.role + "<br>TEAM A alive: <b>" + teamA + "</b><br>TEAM B alive: <b>" + teamB + "</b>"; }
   function setTeamInfo(a, b) { teamA = a; teamB = b; if (teamEl) renderTeam(); }
   function setHealth(v) {
     health = Math.max(0, Math.min(100, v));
@@ -166,7 +179,9 @@ Game.ui = (function () {
     const P = Game.player, act = !!(P && P.active);
     if (act !== shown) {
       shown = act; hud.style.display = act ? "block" : "none";
-      if (touch) { touchUI.style.display = act ? "block" : "none"; playBtn.style.display = act ? "none" : "block"; }
+      if (touch) touchUI.style.display = act ? "block" : "none";
+      brief.hidden = act;
+      if (!act) briefing();
       if (!act) { input.moveX = input.moveY = 0; input.fire = false; }
     }
     if (!act) return;
@@ -174,7 +189,7 @@ Game.ui = (function () {
     const W = Game.weapons && Game.weapons.status ? Game.weapons.status() : null;
     let num = "--", sub = "";
     if (W) {
-      if (!W.has) { num = "--"; sub = "NO WEAPON  (find a gun)"; }
+      if (!W.has) { num = "--"; sub = "Find a rifle or reach R"; }
       else { num = String(W.ammo); sub = W.armed ? "NO RELOAD  -  refill at ammo boxes" : "holstered  -  draw with F"; }
     }
     if (num !== lastAmmo) { ammoNum.textContent = num; lastAmmo = num; }

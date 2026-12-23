@@ -35,8 +35,7 @@ Game.weapons = (function () {
       m.material = im; m.isPickable = false; m.setEnabled(false);
       fx.push({ mesh: m, t: 1 });
     }
-    spawnGuns();
-    if (START_WITH_GUN) giveGun((Game.config.teamA && Game.config.teamA.gunRounds) || 30);
+    reset();
   }
 
   function giveGun(rounds) {
@@ -117,11 +116,15 @@ Game.weapons = (function () {
   }
 
   // The ONE place a gun is claimed. When multiplayer exists, the server decides who got there first and calls this.
-  function claimGun(id) {
+  function claimGun(id, bot) {
     const g = guns[id];
-    if (!g || g.taken || has) return false;
+    if (!g || g.taken || (bot ? bot.hasGun : has)) return false;
     g.taken = true; g.root.setEnabled(false); if (g.marker) g.marker.setEnabled(false);
-    giveGun((Game.config.teamA && Game.config.teamA.gunRounds) || 30);
+    if (bot) {
+      bot.hasGun = true;
+      bot.ammo = Game.config.teamA.gunRounds;
+      bot.gun.setEnabled(true);
+    } else giveGun(Game.config.teamA.gunRounds);
     return true;
   }
 
@@ -145,7 +148,13 @@ Game.weapons = (function () {
   }
 
   // new match: put every gun back and take the player's weapon away
-  function reset() { has = false; ammo = 0; spawnGuns(); }
+  function reset() {
+    has = false; ammo = cd = 0;
+    Game.fparms.setArmed(false);
+    spawnGuns();
+    if (Game.teams.role === "B") giveGun(Game.config.teamB.gunRounds);
+    else if (START_WITH_GUN) giveGun(Game.config.teamA.gunRounds);
+  }
 
   function impact(p) {
     const f = fx[fxNext++ % fx.length];
@@ -195,7 +204,16 @@ Game.weapons = (function () {
     spread += (tgt - spread) * Math.min(1, dt * 12);
 
     const riding = !!(Game.bike && Game.bike.riding);
-    if (!has || !Game.fparms.isArmed() || riding || P.state.sprint || cd > 0 || !P.wantsFire()) return;
+    if (!riding && !Game.objects.carrying && !ammo && cd <= 0 && P.wantsFire()) {
+      cd = .9;
+      const hit = scene.pickWithRay(scene.activeCamera.getForwardRay(2.1),shootable);
+      if (hit?.pickedMesh?.metadata?.onHit) {
+        hit.pickedMesh.metadata.onHit(20,hit.pickedPoint);
+        Game.ui.hitMarker();
+      }
+      return;
+    }
+    if (Game.objects.carrying || !has || !Game.fparms.isArmed() || riding || P.state.sprint || cd > 0 || !P.wantsFire()) return;
     if (ammo > 0) fire();
     else { cd = 0.3; if (Game.ui) Game.ui.toast("Out of ammo - find an ammo box", 1.5); }
   }

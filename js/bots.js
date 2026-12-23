@@ -1,14 +1,5 @@
-/* bots.js — TEAM B ENEMY BOTS (version 1: stand-ins for real players, so shooting can be tested before multiplayer exists).
-   5 Team B soldiers (config.js -> teamB.players) spawn around the Team B base and:
-     PATROL : walk between random points near their base, pausing now and then
-     COMBAT : once they SEE you (view cone + line of sight) they turn, close in to about 40 m, strafe and shoot at you
-     SEARCH : if they lose you, or hear your gunfire, they run to where you were last seen, then go back to patrol
-   They only see you in first person (not from the map viewer). Line of sight is blocked by terrain, buildings and rocks.
-   YOUR SHOTS: each bot has a body and a head that weapons.js can hit through  metadata.onHit(damage, point)  (head = double damage).
-   BOT SHOTS : visible tracers; hit chance drops with distance and when you crouch or run. A hit calls Game.player.damage(n).
-   Game.bots.noise(position, radius) wakes nearby bots (called by weapons.js on every shot).
-   Game.bots.respawnAll() = fresh Team B (called by teams.js when a new round starts).
-   TUNING: the numbers at the top of the file. The bot is a placeholder shape (boxes); a real model can replace buildTemplates() later. */
+/* Local squad simulation for both teams. Bots share camp pickups and depot stock
+   with the player. Individual perception is sampled, but damage checks the firing lane again. */
 Game.bots = (function () {
   const EYE = 1.62, MUZZLE_H = 1.25, HP = 100;
   const PATROL_R = 70, WALK = 2.6, RUN = 6.0, DETECT = 130, ALERT_RANGE = 170, SHOOT_R = 95, NEAR = 18, FOV_DOT = 0.34;
@@ -19,6 +10,17 @@ Game.bots = (function () {
 
   const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; return d; };
   const obstacle = (m) => m.checkCollisions && m.isEnabled() && m.isVisible && !(m.metadata && m.metadata.bot);
+
+  // Reject distant meshes before Babylon transforms a ray into each mesh's local space.
+  function blockedRay(ray) {
+    const a = ray.origin, end = a.add(ray.direction.scale(ray.length));
+    const low = BABYLON.Vector3.Minimize(a,end), high = BABYLON.Vector3.Maximize(a,end);
+    return scene.pickWithRay(ray, m => {
+      if (!obstacle(m)) return false;
+      const box = m.getBoundingInfo().boundingBox;
+      return box.intersectsMinMax(low,high);
+    }, true)?.hit;
+  }
 
   function init(s) {
     scene = s; rand = Game.utils.rng((Game.config.seed || 7) + 500);
@@ -126,16 +128,51 @@ Game.bots = (function () {
     box("gun", DARK, 0.04, 0.16, 0.06, 0.12, 1.10, 0.30, -0.2);
     box("gun", GUN, 0.04, 0.10, 0.05, 0.12, 1.13, 0.13, 0.3);
     box("gun", POLY, 0.06, 0.12, 0.20, 0.12, 1.20, 0.04);
-    // head: balaclava, helmet, full-face visor, respirator (whole group = headshot zone)
-    ball("head", MASK, 0.205, 1, 1.15, 1.05, 0, 1.67, 0);
-    ball("head", MASK, 0.15, 1, 0.75, 0.95, 0, 1.605, 0.05);                             // jaw
-    ball("head", HELMET, 0.27, 1, 0.76, 1.12, 0, 1.745, -0.005, CAMO);
-    ball("head", DARK, 0.17, 1.2, 0.45, 0.6, 0, 1.69, 0.075);                            // visor frame
-    ball("head", LENS, 0.16, 1.18, 0.38, 0.6, 0, 1.69, 0.085);                           // tinted visor
-    for (const s of [1, -1]) cyl("head", DARK, 0.075, 0.045, s * 0.11, 1.68, -0.005, 0, Math.PI / 2);   // ear protection
-    ball("head", [0.13, 0.13, 0.14], 0.10, 1.1, 0.85, 0.8, 0, 1.60, 0.10);               // respirator
-    for (const s of [1, -1]) cyl("head", [0.20, 0.20, 0.18], 0.05, 0.045, s * 0.06, 1.595, 0.125, Math.PI / 2);   // filters
-    box("head", DARK, 0.06, 0.05, 0.05, 0, 1.80, 0.11);                                  // NVG mount
+    // Open helmet, sculpted jaw and cheekbones. Merge all features into one hit zone.
+    const skin = [0.68,0.43,0.29], beard = [0.24,0.15,0.11];
+    cyl("head", skin, .125,.15,0,1.54,0);
+    // Continuous elliptical cross sections from chin to crown, with a flatter face.
+    const rings = [
+      // height, half-width, front, back
+      [1.548,.024,.079,.045], [1.559,.048,.099,-.009],
+      [1.58,.066,.106,-.048], [1.609,.073,.11,-.068],
+      [1.64,.081,.105,-.089], [1.653,.085,.103,-.094],
+      [1.674,.086,.096,-.099], [1.69,.088,.103,-.103],
+      [1.735,.087,.094,-.1], [1.78,.062,.067,-.076], [1.797,.001,0,-.002]
+    ];
+    const face = new BABYLON.Mesh("face",scene), data = new BABYLON.VertexData();
+    const positions = [], indices = [], colors = [], normals = [];
+    const sides = 24;
+    rings.forEach(([y,w,front,back],row) => {
+      for (let j=0;j<sides;j++) {
+        const angle = j*2*Math.PI/sides, x = Math.sin(angle), z = Math.cos(angle);
+        const depth = z>0 ? Math.pow(z,.62) : z;
+        positions.push(w*x,y,(front+back+(front-back)*depth)*.5);
+        const stubble = y < 1.59 || (Math.abs(x)>.69 && y<1.63);
+        colors.push(...(stubble ? [.32,.21,.15] : skin),1);
+        if (!row) continue;
+        const i = (row-1)*sides+j, next = (row-1)*sides+(j+1)%sides;
+        indices.push(i,i+sides,next,next,i+sides,next+sides);
+      }
+    });
+    BABYLON.VertexData.ComputeNormals(positions,indices,normals);
+    data.uvs = new Float32Array(rings.length * sides * 2);
+    Object.assign(data,{positions,indices,normals,colors});
+    data.applyToMesh(face);
+    G.head.push(face);
+    seg("head",skin,[0,1.637,.115],[0,1.682,.096],.011,.006);
+    ball("head",skin,.024,1.13,.73,.8,0,1.638,.118);
+    ball("head", [.35,.16,.12],.04,1.06,.16,.21,0,1.608,.109);
+    for (const side of [-1,1]) {
+      ball("head",[.83,.77,.68],.03,1,.47,.51,side*.035,1.674,.09);
+      ball("head",DARK,.012,1,1,.7,side*.035,1.674,.097);
+      box("head",beard,.044,.009,.014,side*.037,1.69,.095);
+      cyl("head",DARK,.074,.04,side*.104,1.66,-.006,0,Math.PI/2);
+      seg("head",STRAP,[side*.096,1.65,.018],[side*.055,1.56,.066],.009,.008);
+    }
+    ball("head",HELMET,.259,1,.68,1.1,0,1.761,-.012,CAMO);
+    ball("head",STRAP,.25,1,.12,1.16,0,1.711,.006);
+    box("head",DARK,.054,.048,.034,0,1.751,.121);
 
     const mat = new BABYLON.StandardMaterial("botVC", scene);
     mat.diffuseColor = new BABYLON.Color3(1, 1, 1); mat.specularColor = new BABYLON.Color3(0.05, 0.05, 0.05);
@@ -147,6 +184,14 @@ Game.bots = (function () {
       return m;
     };
     tmpl = { uni: done("uni"), gear: done("gear"), head: done("head"), gun: done("gun", GP), upper: done("upper"), fore: done("fore") };
+    tmpl.blueArm = tmpl.upper.clone("blueArm");
+    tmpl.blueArm.makeGeometryUnique();
+    const blue = tmpl.blueArm.getVerticesData(VB.ColorKind);
+    for (let i=0;i<blue.length;i+=4) {
+      if (blue[i]>.5) { blue[i]=.08; blue[i+1]=.29; blue[i+2]=.75; }
+    }
+    tmpl.blueArm.setVerticesData(VB.ColorKind,blue);
+    tmpl.blueArm.setEnabled(false);
     for (const s of [1, -1]) { tmpl["thigh" + s] = done("thigh" + s, [s * 0.10, 0.96, 0]); tmpl["shin" + s] = done("shin" + s, [s * 0.11, 0.53, 0.07]); }
   }
 
@@ -162,15 +207,21 @@ Game.bots = (function () {
       m.metadata = { bot: true, onHit: (dmg, pt) => hit(b, dmg * (isHead ? 2 : 1), pt) };
       b.meshes.push(m); return m;
     };
-    const uni = add("uni", root); add("gear", root); add("head", root, true);
+    const uni = add("uni", root); add("gear", root); b.head = add("head", root, true);
+    b.head.setPivotPoint(new BABYLON.Vector3(0,1.55,0));
     if (team === "A") { uni.renderOverlay = true; uni.overlayColor = new BABYLON.Color3(0.15, 0.35, 0.9); uni.overlayAlpha = 0.45; }   // Team A = blue uniform
     b.gun = add("gun", root);
+    b.hasGun = team === "B";
+    b.ammo = b.hasGun ? Game.config.teamB.gunRounds : 0;
+    b.gun.setEnabled(b.hasGun);
+    root.position.set(x,b.y,z);
     for (const s of [1, -1]) {
       const th = add("thigh" + s, root); th.position.set(s * 0.10, 0.96, 0);
       const sh = add("shin" + s, th); sh.position.set(s * 0.01, -0.43, 0.07);
       b.legs.push({ th, sh, s });
-      b.arms.push({ up: add("upper", root), fo: add("fore", root), s });
+      b.arms.push({ up: add(team === "A" ? "blueArm" : "upper", root), fo: add("fore", root), s });
     }
+    animate(b,0);
     bots.push(b);
     return b;
   }
@@ -210,8 +261,7 @@ Game.bots = (function () {
       const t = i / steps, x = ax + dx * t, y = ay + dy * t, z = az + dz * t;
       if (Game.world.heightAt(x, z) > y - 0.1) return false;
     }
-    const hit = scene.pickWithRay(new BABYLON.Ray(new BABYLON.Vector3(ax, ay, az), new BABYLON.Vector3(dx / d, dy / d, dz / d), d), obstacle);
-    return !(hit && hit.hit);
+    return !blockedRay(new BABYLON.Ray(new BABYLON.Vector3(ax, ay, az), new BABYLON.Vector3(dx / d, dy / d, dz / d), d));
   }
 
   function canSee(b, tp) {
@@ -219,7 +269,7 @@ Game.bots = (function () {
     const dx = tp.x - b.x, dz = tp.z - b.z, d = Math.hypot(dx, dz);
     if (d > (b.alert > 0 ? ALERT_RANGE : DETECT)) return false;
     if (!(b.alert > 0 || d < NEAR) && (Math.sin(b.yaw) * dx + Math.cos(b.yaw) * dz) / Math.max(d, 1e-3) < FOV_DOT) return false;
-    return clearLine(b.x, b.y + EYE, b.z, tp.x, tp.y - 0.3, tp.z);
+    return clearLine(b.x, b.y + EYE - b.cr*.46 - b.pr*1.14, b.z, tp.x, tp.y - 0.3, tp.z);
   }
 
     function findTarget(b) {                                                // nearest enemy (bot or you) that this bot can see
@@ -227,22 +277,47 @@ Game.bots = (function () {
     if (P && P.active && !P.dead && Game.teams && Game.teams.role !== b.team) {
       const c = scene.activeCamera.position; list.push({ player: true, x: c.x, y: c.y, z: c.z });
     }
-    for (const o of bots) if (!o.dead && o.team !== b.team) list.push({ bot: o, x: o.x, y: o.y + 1.4, z: o.z });
-    for (const t of list) t.d = Math.hypot(t.x - b.x, t.z - b.z);
-    list.sort((p, q) => p.d - q.d);
-    for (let i = 0; i < Math.min(3, list.length); i++) if (canSee(b, list[i])) return list[i];
-    return null;
+    for (const o of bots) if (!o.dead && o.team !== b.team) list.push({ bot: o, x: o.x, y: o.y + 1.4 - .42*o.cr - .93*o.pr, z: o.z });
+    // Check nearby threats first. Keep focus across small changes in distance.
+    let best = null, score = Infinity, contacts = 0;
+    for (const t of list) t.d = Math.hypot(t.x-b.x,t.z-b.z);
+    list.sort((a,c) => a.d-c.d);
+    let checks = 0;
+    for (const t of list) {
+      if (t.d > ALERT_RANGE || checks >= 5) break;
+      checks++;
+      if (!canSee(b,t)) continue;
+      contacts++;
+      const locked = b.tgt && (t.player ? b.tgt.player : t.bot === b.tgt.bot);
+      const attacking = t.bot && t.bot.sees && t.bot.tgt?.bot === b;
+      const cost = t.d - (locked ? 9 : 0) - (attacking ? 16 : 0);
+      if (cost < score) { best = t; score = cost; }
+    }
+    // Nearby support affects willingness to push into multiple firing lanes.
+    if (best) {
+      const support = bots.filter(o => o !== b && !o.dead && o.team === b.team &&
+        Math.hypot(o.x-b.x,o.z-b.z) < 30).length;
+      b.outnumbered = contacts > support + 1;
+      if (b.role === "flanker" && !b.flankSide) {
+        const dx = best.x-b.x, dz = best.z-b.z;
+        let crowd = 0;
+        for (const o of bots) if (o.team === b.team && !o.dead && Math.hypot(o.x-b.x,o.z-b.z)<30)
+          crowd += Math.sign((o.x-b.x)*dz-(o.z-b.z)*dx);
+        b.flankSide = crowd ? -Math.sign(crowd) : (b.id%2 ? 1 : -1);
+      }
+    } else b.flankSide = 0;
+    return best;
   }
   function livePos(t) {                                                   // where the target is right now (null = gone)
     if (!t) return null;
-    if (t.bot) return t.bot.dead ? null : { x: t.bot.x, y: t.bot.y + 1.4, z: t.bot.z };
+    if (t.bot) return t.bot.dead ? null : { x: t.bot.x, y: t.bot.y + 1.4 - .42*t.bot.cr - .93*t.bot.pr, z: t.bot.z };
     const P = Game.player; if (!P || !P.active || P.dead) return null;
     const c = scene.activeCamera.position; return { x: c.x, y: c.y, z: c.z };
   }
 
   function blockedAhead(b, dx, dz) {                                       // 0 = clear, 1 = low obstacle (jump it), 2 = wall
     const y = b.y + (b.jy || 0), dir = new BABYLON.Vector3(dx, 0, dz);
-    const ray = (h) => { const r = scene.pickWithRay(new BABYLON.Ray(new BABYLON.Vector3(b.x, y + h, b.z), dir, 1.6), obstacle); return !!(r && r.hit); };
+    const ray = (h) => { return blockedRay(new BABYLON.Ray(new BABYLON.Vector3(b.x, y + h, b.z), dir, 1.6)); };
     if (ray(1.3)) return 2;
     return ray(0.4) ? 1 : 0;
   }
@@ -288,7 +363,7 @@ Game.bots = (function () {
     let type, x, z;
     if (fresh && rand() < 0.55) { type = "hunt"; x = info.x; z = info.z; }                 // go where the team last saw enemies
     else if (b.team === "A") {                                            // push toward the enemy base in hops, choosing its own route
-      const from = g || home, dx = enemyBase.x - from.x, dz = enemyBase.z - from.z, d = Math.hypot(dx, dz) || 1;
+      const from = g || b, dx = enemyBase.x - from.x, dz = enemyBase.z - from.z, d = Math.hypot(dx, dz) || 1;
       const hop = Math.min(d, 60 + rand() * 60), side = (rand() - 0.5) * 70;
       type = "push"; x = from.x + dx / d * hop - dz / d * side; z = from.z + dz / d * hop + dx / d * side;
     } else { type = "defend"; x = home.x; z = home.z; }
@@ -327,6 +402,15 @@ Game.bots = (function () {
     }
   }
 
+  function tracer(x,y,z,ex,ey,ez) {
+    const slot = tracers[tNext++ % tracers.length], m = slot.mesh;
+    slot.t = .065;
+    m.setEnabled(true);
+    m.position.set((x+ex)/2,(y+ey)/2,(z+ez)/2);
+    m.scaling.set(.018,.018,Math.hypot(ex-x,ey-y,ez-z));
+    m.lookAt(new BABYLON.Vector3(ex,ey,ez));
+  }
+
   function shoot(b, tp, d) {
     b.cd = RATE[0] + rand() * (RATE[1] - RATE[0]);
     const isP = !!(b.tgt && b.tgt.player);
@@ -336,7 +420,9 @@ Game.bots = (function () {
     const hitIt = rand() < p;
     const mx = b.x + Math.sin(b.yaw) * 0.8 + Math.cos(b.yaw) * 0.18, my = b.y + MUZZLE_H * (1 - 0.7 * b.pr - 0.2 * b.cr), mz = b.z + Math.cos(b.yaw) * 0.8 - Math.sin(b.yaw) * 0.18;
     let ex = tp.x, ey = tp.y - (isP ? 0.5 : 0.1), ez = tp.z;
+    if (!clearLine(b.x,my,b.z,mx,my,mz) || !clearLine(mx,my,mz,ex,ey,ez)) return;
     if (!hitIt) { const s = 1.5 + rand() * 2.5; ex += (rand() - 0.5) * 2 * s; ey += (rand() - 0.3) * s; ez += (rand() - 0.5) * 2 * s; }
+    b.ammo--;
     tracer(mx, my, mz, ex, ey, ez);
     noise({ x: b.x, z: b.z }, 90, b.team);                                // bots hear each other's shots
     if (hitIt) {
@@ -398,6 +484,10 @@ Game.bots = (function () {
     b.vs += ((b.moving ? b.spd : 0) - b.vs) * Math.min(1, dt * 8);
     const cr = b.cr, pr = b.pr, run = clamp01((b.vs - 1.7) / 1.9), wk = clamp01(b.vs / 1.0);
     const still = clamp01(1 - b.vs / 1.0), air = clamp01((b.jy || 0) * 4), land = Math.min(1, (b.land || 0) * 4);
+    b.t += dt;
+    const idle = still * (1 - b.aim) * (1 - pr);
+    b.head.rotation.y = idle * .32 * Math.sin(b.t * 1.55);
+    b.head.rotation.x = idle * .045 * Math.sin(b.t * 2.4) - .035 * wk * Math.cos(b.ph * 2);
     b.ph += dt * b.vs * (4.2 - 1.5 * run) * (1 + 0.8 * cr + 3 * pr);
     const A = (0.45 + 0.30 * run) * wk * (1 - 0.4 * cr), Kn = (0.9 + 0.5 * run) * wk;
     for (const L of b.legs) {
@@ -421,7 +511,10 @@ Game.bots = (function () {
     const grip = (ry, rz) => [GP[0], GP[1] + gy + ry * c - rz * s, GP[2] + ry * s + rz * c];
     const right = grip(-0.07, 0.03), gl = grip(-0.03, 0.30), rel = [-0.29, 0.93, 0.03 + 0.24 * sway * wk];
     const left = [rel[0] + (gl[0] - rel[0]) * b.aim, rel[1] + (gl[1] - rel[1]) * b.aim, rel[2] + (gl[2] - rel[2]) * b.aim];
-    for (const a of b.arms) armTo(a, a.s > 0 ? right : left);
+    for (const a of b.arms) {
+      const free = [a.s*.29, .89 + .18*run, .06 + .16*run - a.s*.27*sway*wk];
+      armTo(a, b.hasGun ? (a.s > 0 ? right : left) : free);
+    }
   }
 
     function mountBot(b, bk) {                                              // sit on the bike
@@ -448,8 +541,7 @@ Game.bots = (function () {
     if (b.obsT <= 0) {
       b.obsT = 0.25;
       const ray = new BABYLON.Ray(new BABYLON.Vector3(s.x, s.y + 1.0, s.z), new BABYLON.Vector3(Math.sin(s.yaw), 0, Math.cos(s.yaw)), 14);
-      const h = scene.pickWithRay(ray, obstacle);
-      b.blocked = !!(h && h.hit) || W.slopeAt(s.x + Math.sin(s.yaw) * 8, s.z + Math.cos(s.yaw) * 8) > 0.65;
+      b.blocked = blockedRay(ray) || W.slopeAt(s.x + Math.sin(s.yaw) * 8, s.z + Math.cos(s.yaw) * 8) > 0.65;
     }
     if (b.blocked) err = b.avoidSign * 1.2;
     const keys = {};
@@ -473,7 +565,42 @@ Game.bots = (function () {
     else b.stance = d > 50 ? "stand" : "crouch";
   }
 
-    function update(dt) {
+  // Search the camp before crossing the map. Never reserve a gun remotely.
+  function scavenge(b,dt) {
+    let dest = null, distance = Infinity;
+    if (!b.hasGun && b.team === "A" && !b.leftCamp) {
+      b.huntTime = (b.huntTime || 0) + dt;
+      for (const g of Game.weapons.guns) {
+        const d = Math.hypot(g.x-b.x,g.z-b.z);
+        if (!g.taken && d < distance) { dest = g; distance = d; }
+      }
+      if (dest && distance < 2.2) {
+        Game.weapons.claimGun(dest.id,b);
+        b.state = "patrol";
+        return;
+      }
+      if (!dest || b.huntTime > 24) b.leftCamp = true;
+      if (b.leftCamp) dest = null;
+    }
+    if (!dest) {
+      dest = Game.resources.site;
+      if (Game.resources.take(b)) {
+        b.ammo = Game.config.teamA.gunRounds;
+        b.hasGun = true;
+        b.gun.setEnabled(true);
+        b.state = "patrol";
+        b.wp = null;
+        return;
+      }
+    }
+    b.state = "supply";
+    if (b.sees && b.tgt.d < 18 && b.stuck < 3)
+      move(b,b.x-b.tgt.x,b.z-b.tgt.z,RUN,dt);
+    else move(b,dest.x-b.x,dest.z-b.z,RUN,dt);
+  }
+
+  function update(dt) {
+    if (!Game.player.active) return;
     dt = Math.min(dt, 0.05);
     if (Game.teams && Game.teams.role !== spawnedRole) { respawnAll(); return; }   // role changed: rebuild both teams
     for (const t of tracers) if (t.t > 0) { t.t -= dt; if (t.t <= 0) t.mesh.setEnabled(false); }
@@ -495,7 +622,7 @@ Game.bots = (function () {
         if (b.sees && tp && Math.hypot(tp.x - b.x, tp.z - b.z) < 90) leaveBike(b);
         else { rideStep(b, dt); continue; }
       }
-      if (b.state === "patrol" && b.driver && !b.sees && Game.bike) {     // a driver looks for a free bike every 3 s
+      if (b.ammo && b.state === "patrol" && b.driver && !b.sees && Game.bike) {     // a driver looks for a free bike every 3 s
         b.bikeCheckT = (b.bikeCheckT || 0) - dt;
         if (b.bikeCheckT <= 0) {
           b.bikeCheckT = 3;
@@ -503,18 +630,31 @@ Game.bots = (function () {
           if (n.bike && n.dist < 250) { n.bike.botRider = b; b.bikeTarget = n.bike; b.state = "tobike"; }
         }
       }
-      if (b.sees && b.state !== "combat") { b.state = "combat"; b.react = REACT; b.lostT = 0; }
+      if ((b.ammo || !Game.resources.stock) && b.sees && b.state !== "combat") { b.state = "combat"; b.react = REACT; b.lostT = 0; }
 
       let faceYaw = null;
       b.stance = "stand";
-            if (b.state === "combat") {
+      if (!b.ammo && (Game.resources.stock || (!b.hasGun && !b.leftCamp))) {
+        scavenge(b,dt);
+      } else if (!b.ammo && b.sees && tp) {
+        // A depleted depot must not make elimination impossible.
+        const dx = tp.x-b.x, dz = tp.z-b.z;
+        faceYaw = Math.atan2(dx,dz);
+        b.cd -= dt;
+        if (Math.hypot(dx,dz)>1.65) move(b,dx,dz,RUN,dt);
+        else if (b.cd <= 0 && canSee(b,tp) && Math.abs(angDiff(b.yaw,faceYaw)) < .5) {
+          b.cd = 1;
+          if (b.tgt.player) Game.player.damage(20);
+          else hit(b.tgt.bot,20,null,b);
+        }
+      } else if (b.state === "combat") {
         if (b.sees && tp) {
           b.lostT = 0; b.lastSeen = { x: tp.x, z: tp.z };
           const dx = tp.x - b.x, dz = tp.z - b.z, d = Math.hypot(dx, dz);
           faceYaw = Math.atan2(dx, dz);
           b.strafeT -= dt; if (b.strafeT <= 0) { b.strafeT = 1 + rand() * 1.5; b.strafe = rand() < 0.5 ? -1 : 1; }
           setStance(b, d);
-          const f = SPD[b.stance], hurt = b.hp < 25 + 30 * (1 - b.brave);
+          const f = SPD[b.stance], hurt = b.outnumbered || b.hp < 25 + 30 * (1 - b.brave);
           if (hurt) { b.coverT = (b.coverT || 0) - dt; if (!b.cover && b.coverT <= 0) { b.coverT = 3; b.cover = findCover(b, tp); b.stuck = 0; } }
           else b.cover = null;
           if (b.cover) {                                                  // hurt: get behind cover, crouch, heal, keep shooting
@@ -532,16 +672,24 @@ Game.bots = (function () {
             if (d > 14) move(b, dx, dz, RUN * f, dt);
             else move(b, dz * b.strafe, -dx * b.strafe, RUN * 0.6 * f, dt);
           } else {
-            if (d > 40) move(b, dx + dz * b.strafe * 0.8, dz - dx * b.strafe * 0.8, RUN * f, dt);
+            if (d > 40) move(b, dx + dz * b.flankSide * 0.8, dz - dx * b.flankSide * 0.8, RUN * f, dt);
             else if (d < 18) move(b, -dx, -dz, WALK, dt);
             else move(b, dz * b.strafe, -dx * b.strafe, WALK * f, dt);
           }
           b.react -= dt; b.cd -= dt;
-          if (b.react <= 0 && b.cd <= 0 && d < SHOOT_R && Math.abs(angDiff(b.yaw, faceYaw)) < 0.25) shoot(b, tp, d);
+          if (b.ammo && b.react <= 0 && b.cd <= 0 && d < SHOOT_R && Math.abs(angDiff(b.yaw, faceYaw)) < 0.25) shoot(b, tp, d);
         } else {
-          b.cover = null; b.lostT += dt;
-          if (b.lostT > 1.5) { b.state = "search"; b.searchT = 8; b.wp = b.lastSeen; }
-        }                                // running to the reserved bike
+          if (b.cover && b.lostT < 3) {
+            const dx = b.cover.x-b.x, dz = b.cover.z-b.z;
+            if (Math.hypot(dx,dz)>1.5) move(b,dx,dz,RUN,dt);
+            else b.stance = "crouch";
+            b.lostT += dt;
+          } else {
+            b.cover = null; b.lostT += dt;
+          }
+          if (!b.cover && b.lostT > 1.5) { b.state = "search"; b.searchT = 8; b.wp = b.lastSeen; }
+        }
+      } else if (b.state === "tobike") {
         const bk = b.bikeTarget;
         if (!bk || bk.botRider !== b || b.stuck > 4) b.state = "patrol";
         else {
@@ -574,7 +722,6 @@ Game.bots = (function () {
       if (faceYaw !== null) b.yaw += angDiff(b.yaw, faceYaw) * Math.min(1, dt * 8);
 
       b.y = Game.world.heightAt(b.x, b.z);
-      if (b.state === "combat" && b.role === "rusher" && b.moving && b.stance === "stand" && !(b.jy > 0) && rand() < dt * 0.12) jump(b, 3.4);   // combat hop
       if (b.jy > 0) { b.jv -= 13 * dt; b.jy += b.jv * dt; if (b.jy <= 0) { b.jy = 0; b.jv = 0; b.land = 0.25; } }
       b.land = Math.max(0, (b.land || 0) - dt);
       b.cr += ((b.stance === "crouch" ? 1 : 0) - b.cr) * Math.min(1, dt * 8);
@@ -587,6 +734,6 @@ Game.bots = (function () {
       b.root.rotation.y = b.yaw;
   }
 
+  }
   return { init, update, noise, respawnAll, list: bots };
-}
 })();

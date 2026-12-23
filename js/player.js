@@ -69,6 +69,7 @@ Game.player = (function () {
   }
 
   function toggleBike() {                                              // get on / off a dirt bike
+    if (Game.objects.carrying) return;
     if (!active || !Game.bike) return;
     if (Game.bike.riding) {
       const d = Game.bike.dismount();
@@ -94,7 +95,7 @@ Game.player = (function () {
 
   function interact() {                                                // E / USE button: guns, ammo boxes, movable objects
     if (!active || dead) return false;
-    for (const m of ["weapons", "objects", "resources"]) if (Game[m] && Game[m].interact && Game[m].interact(cam)) return true;
+    for (const m of ["objects", "weapons", "resources"]) if (Game[m] && Game[m].interact && Game[m].interact(cam)) return true;
     if (Game.ui) Game.ui.toast("Nothing here to use", 1.2);
     return false;
   }
