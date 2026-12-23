@@ -182,7 +182,7 @@ Game.world = (function () {
     const haze = new BABYLON.Color3(0.88, 0.67, 0.48);
     scene.clearColor = new BABYLON.Color4(haze.r, haze.g, haze.b, 1);
     scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
-    scene.fogDensity = 0.0006;
+    scene.fogDensity = Game.device.tier==="low" ? .00195 : Game.device.tier==="medium" ? .0016 : .0006;
     scene.fogColor = haze;
 
     const hemi = new BABYLON.HemisphericLight("sky", new BABYLON.Vector3(0, 1, 0), scene);

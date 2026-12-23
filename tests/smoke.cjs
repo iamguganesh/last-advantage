@@ -80,7 +80,7 @@ const assert = require("node:assert/strict");
         const press = (code) => window.dispatchEvent(new KeyboardEvent("keydown", { code }));
         press("Space");
         press("KeyW");
-        for (let i = 0; i < 15; i++) Game.player.update(0.05);
+        for (let i = 0; i < (type === "jet" ? 76 : 44); i++) Game.player.update(0.05);
         expectations.push(air.speed > 0, air.position.y > Game.world.teamBBase.y + 4);
         const count = air.missiles;
         press("KeyR");

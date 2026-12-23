@@ -53,6 +53,19 @@ Game.ui = (function () {
   .laBtn.spr{left:36px;bottom:178px;width:56px;height:56px}
   .laBtn.top{top:10px;width:46px;height:46px;font-size:10px}
   .laBtn.wpn{right:10px} .laBtn.bik{right:62px} .laBtn.use{right:114px} .laBtn.map{right:166px} .laBtn.mp{right:218px}
+  .laBtn{box-sizing:border-box}
+  .laBtn:active{background:#64857b}
+  @media(max-height:440px){
+    .laBtn.fire{width:78px;height:78px;bottom:16px;right:18px}
+    .laBtn.jump,.laBtn.sit{right:110px;width:54px;height:54px}
+    .laBtn.jump{bottom:14px}.laBtn.sit{bottom:76px}
+    .laBtn.aim{bottom:106px;right:23px}
+    .laBtn.spr{left:18px;bottom:136px}
+    .laJoy{bottom:15px;left:18px;width:104px;height:104px}
+    .laKnob{left:27px;top:27px}
+    body.laTouch #laTeam{font-size:10px}
+    body.laTouch #laAmmo{font-size:10px;top:58px}
+  }
   #laPlay{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:14px 30px;font:700 18px sans-serif;background:rgba(0,0,0,.65);
           color:#fff;border:2px solid #fff;border-radius:12px;z-index:30;display:none;pointer-events:auto}`;
 
@@ -73,7 +86,14 @@ Game.ui = (function () {
   }
   function tapBtn(cls, label, fn) { return holdBtn(cls, label, fn, null); }
   function toggleBtn(cls, label, key) {
-    const b = tapBtn(cls, label, () => { input[key] = !input[key]; b.classList.toggle("lock", input[key]); });
+    const b = tapBtn(cls, label, () => {
+      if(Game.aircraft.flying) {
+        const other=key==="aim"?"sprint":"aim";
+        input[other]=false;
+        touchUI.querySelector(other==="aim"?".aim":".spr").classList.remove("lock");
+      }
+      input[key] = !input[key]; b.classList.toggle("lock", input[key]);
+    });
     return b;
   }
 
@@ -104,6 +124,16 @@ Game.ui = (function () {
     zone.addEventListener("pointermove", (e) => { if (e.pointerId === jid) joy(e); });
     zone.addEventListener("pointerup", joyEnd); zone.addEventListener("pointercancel", joyEnd);
 
+    // Never carry touches through app switching or orientation changes.
+    function cancelTouch(){
+      lid=jid=null;
+      for(const k of Object.keys(input))input[k]=typeof input[k]==="boolean"?false:0;
+      joyKnob.style.transform="";
+      touchUI.querySelectorAll(".laBtn").forEach(b=>b.classList.remove("on","lock"));
+    }
+    window.addEventListener("blur",cancelTouch);
+    document.addEventListener("visibilitychange",cancelTouch);
+    window.addEventListener("orientationchange",cancelTouch);
     // buttons
     holdBtn("fire", "FIRE", () => { input.fire = true; }, () => { input.fire = false; });
     tapBtn("jump", "JUMP", () => Game.player.jump());
@@ -212,5 +242,15 @@ Game.ui = (function () {
     dmgT = Math.max(0, dmgT - dt); dmgEl.style.opacity = (dmgT / 0.4).toFixed(2);
   }
 
-  return { briefing, init, update, input, touch, toast, prompt, banner, damageFlash, setHealth, setTeamInfo, hitMarker };
+  function flightMode(flying){
+    if(!touchUI)return;
+    input.aim=input.sprint=false;
+    for(const [key,caption] of [["spr",flying?"CLIMB":"SPRINT"],["aim",flying?"DOWN":"AIM"]]){
+      const b=touchUI.querySelector("."+key);
+      b.classList.remove("lock");b.textContent=caption;
+    }
+    for(const key of ["jump","sit","bik","wpn","map"])
+      touchUI.querySelector("."+key).style.display=flying?"none":"";
+  }
+  return { flightMode, briefing, init, update, input, touch, toast, prompt, banner, damageFlash, setHealth, setTeamInfo, hitMarker };
 })();

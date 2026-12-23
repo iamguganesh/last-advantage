@@ -49,11 +49,19 @@ middle of the runway and press E or USE within 12 m. Only one aircraft
 spawns. A destroyed aircraft stays out until the next round.
 
 * W/S control thrust and A/D turn. Use Space to climb and Ctrl to descend.
-  On touchscreens use the stick, SPRINT to climb and AIM to descend.
-  Move the mouse or drag to aim independently from the flight heading.
-  The helicopter can hover and reverse. The jet takes off under thrust
-  and keeps forward speed at altitude. Release thrust and descend to land.
-  Press E or USE when below 3 m and moving at less than 9 m/s to exit.
+  On phones use the stick and tap CLIMB or DOWN. Tap the same button
+  again to level out. Drag or move the mouse to aim independently.
+  Jets need a runway. Hold W and Space until airborne, then keep enough
+  thrust to stay above stall speed (about 34 m/s with wings level).
+  Banked turns reduce vertical lift. When STALL appears, level the wings
+  and accelerate. Approach on level terrain, ease off the power, descend
+  gently, and use S to brake once on the ground.
+  Helicopters need a moment to spin up. They can hover and reverse, and
+  they drift as they slow down. Allow room to stop before landing.
+  Both aircraft maintain world altitude over changing terrain. Watch for
+  rising ground and buildings. The HUD shows ground clearance and speed.
+  Hard landings damage the airframe. Exit with E or USE after touchdown
+  below 9 m/s.
 * Left mouse or FIRE operates the cannon. Aim at a visible target within
   550 m until the lock tone. R or MISSILE launches. Firing early uses
   free aim. A miss consumes the missile. The helicopter has 3 missiles
@@ -63,10 +71,11 @@ spawns. A destroyed aircraft stays out until the next round.
   This stock is separate from the 25 supply kits. A direct hit destroys
   the aircraft. In solo games a Team B bot flies against a Team A player.
   Against a human pilot, Team A bots can collect and use the launcher.
-* Explosions remove affected building sections, floors, roofs and props
-  within 5.5 m. Nearby portable cover can be destroyed. Blast damage falls
-  with distance. Terrain and permanent rock formations remain intact.
-  Each round restores geometry, inventory and the vehicle.
+* Explosions accumulate damage on wall and slab panels within 6 m.
+  Concrete withstands more damage than adobe. When pieces lose their
+  load path to the ground, they collapse, including sections outside
+  the initial blast. Foundations and terrain remain intact. Debris
+  settles and fades. A new round restores structures and inventories.
 * Web Audio synthesizes directional engines, blasts, gunshots and lock
   tones. Click or tap Deploy to enable audio.
 
@@ -97,16 +106,38 @@ LIMITS AND PLAYTESTING
 ----------------------
 Use trusted participants. The relay accepts guest movement and has no
 accounts, anti-cheat or dedicated authoritative simulation. Do not expose
-it as a public competitive service. Flight uses terrain-following arcade
-controls and assisted landings. Structural damage removes mesh sections
-without simulating load-bearing collapse. Test balance, full rooms and
-physical mobile performance before release.
+it as a public competitive service. Flight uses simplified aerodynamics,
+a soft ceiling, edge steering and landing assistance. Building impacts
+check the fuselage center path. Wings and rotors have no separate impact
+model. Structural support uses a connectivity approximation. Rubble is
+visual and cannot trap players or provide new collision cover.
+
+Mobile devices use lower-detail soldiers, distance-based mesh culling
+and adaptive resolution with a pixel budget. Buildings retain their
+collision geometry. Rotate the phone to landscape before deploying.
 
 CHECKS
 ------
-Run node tests/quality.cjs for simulated device and frame timing checks.
-With the solo HTTP server running on 8090 and Playwright available, run
-node tests/smoke.cjs for Chromium gameplay checks. With server.py running
-on 8091, run node tests/room.cjs for a two-browser session. The latter
-skips GPU rendering. Set CHROME to the browser path if it is outside
-/usr/bin/chromium.
+Run from the project directory with Node and Chromium. Browser tests need
+Playwright. Set CHROME if the executable is outside /usr/bin/chromium.
+
+    node tests/flight.cjs
+    node tests/structure.cjs
+    node tests/quality.cjs
+
+With python -m http.server 8090 running in another terminal
+
+    node tests/smoke.cjs
+    node tests/mobile.cjs
+
+With python server.py running on port 8091
+
+    node tests/room.cjs
+    node tests/full-room.cjs
+
+The full-room test opens 25 isolated Chromium clients using Babylon's
+NullEngine. Allow several minutes and ample RAM. The test checks slots,
+team sizes, overflow rejection, movement, replicated structural damage,
+round reset and disconnect handling. The emulated mobile check uses a
+fixed camera and counts active meshes and indices. For production testing
+measure FPS, temperature and network latency on real phones and networks.

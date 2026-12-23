@@ -58,7 +58,7 @@ Game.bots = (function () {
     };
     const put = (g, m, c, c2) => { paint(m, c, c2); (G[g] || (G[g] = [])).push(m); };
     const box = (g, c, w, h, d, x, y, z, rx) => { const m = MB.CreateBox("bt", { width: w, height: h, depth: d }, scene); m.position.set(x, y, z); if (rx) m.rotation.x = rx; put(g, m, c); };
-    const ball = (g, c, dia, sx, sy, sz, x, y, z, c2) => { const m = MB.CreateSphere("bt", { diameter: dia, segments: 10 }, scene); m.scaling.set(sx, sy, sz); m.position.set(x, y, z); put(g, m, c, c2); };
+    const ball = (g, c, dia, sx, sy, sz, x, y, z, c2) => { const m = MB.CreateSphere("bt", { diameter: dia, segments: Game.device.tier==="high" ? 10 : 5 }, scene); m.scaling.set(sx, sy, sz); m.position.set(x, y, z); put(g, m, c, c2); };
     const cyl = (g, c, dia, len, x, y, z, rx, rz) => { const m = MB.CreateCylinder("bt", { diameter: dia, height: len, tessellation: 10 }, scene); m.rotation.set(rx || 0, 0, rz || 0); m.position.set(x, y, z); put(g, m, c); };
     const seg = (g, c, a, b, r1, r2, c2) => {
       const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], hz = Math.hypot(dx, dz), len = Math.hypot(dx, dy, dz);

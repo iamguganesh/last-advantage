@@ -19,6 +19,19 @@
   // Allow slow frames to lower resolution quickly, recover only after sustained headroom.
   let seconds = 0, frames = 0, fastWindows = 0;
   const low = Game.device.tier === "low";
+  const mobile=Game.device.mobile;
+  // Budget pixels on large tablets while preserving legibility on small phones.
+  function limits() {
+    if(!mobile)return [low?1.2:1,low?2:1.75];
+    const pixels=window.innerWidth*window.innerHeight;
+    const min=Math.max(1,Math.sqrt(pixels/(low?580000:960000)));
+    return [min,Math.max(min,Math.min(2.4,window.innerHeight/220))];
+  }
+  function fitScreen() {
+    const [min,max]=limits();
+    engine.setHardwareScalingLevel(Math.max(min,Math.min(max,engine.getHardwareScalingLevel())));
+  }
+  if(mobile)fitScreen();
   function adapt(dt) {
     if (document.hidden || dt <= 0 || dt > 1) return;
     frames++;
@@ -31,7 +44,8 @@
     const step = fps < (low ? 26 : 40) ? .15 : fastWindows >= 3 ? -.1 : 0;
     if (!step) return;
     fastWindows = 0;
-    const next = Math.max(low ? 1.2 : 1, Math.min(low ? 2 : 1.75, current + step));
+    const [min,max]=limits();
+    const next = Math.max(min, Math.min(max, current + step));
     if (next !== current) engine.setHardwareScalingLevel(next);
   }
 
@@ -43,5 +57,5 @@
     scene.render();
     if (firstFrame) { firstFrame = false; console.log("[Last Advantage] first frame drawn, total " + Math.round(performance.now()) + " ms since page opened"); }
   });
-  window.addEventListener("resize", () => engine.resize());
+  window.addEventListener("resize", () => {if(mobile)fitScreen();engine.resize();});
 })();

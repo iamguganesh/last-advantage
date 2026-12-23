@@ -165,27 +165,28 @@ Game.network = (() => {
       w = Game.weapons.status(),
       r = Game.resources,
       cam = Game.scene.activeCamera;
+    const cm = (value) => Math.round(value * 100) / 100;
     const list = Game.bots.list.map((b) => [
-      b.x,
-      b.y,
-      b.z,
-      b.yaw,
-      b.hp,
+      cm(b.x),
+      cm(b.y),
+      cm(b.z),
+      cm(b.yaw),
+      cm(b.hp),
       b.ammo,
       b.hasGun,
       b.moving,
-      b.cr,
-      b.pr,
+      cm(b.cr),
+      cm(b.pr),
       b.heavy,
       b.pilot,
       !!b.crate,
     ]);
     const c = cam.position;
     list.push([
-      c.x,
-      c.y - 1.7,
-      c.z,
-      cam.rotation.y,
+      cm(c.x),
+      cm(c.y - 1.7),
+      cm(c.z),
+      cm(cam.rotation.y),
       Game.player.health,
       w.ammo,
       w.has,
@@ -231,7 +232,10 @@ Game.network = (() => {
     Game.aircraft.sync(msg.air);
     if (msg.alive.A === 0 || msg.alive.B === 0)
       Game.ui.banner(msg.alive[Game.teams.role] ? "VICTORY" : "DEFEAT", 1);
-    Game.ui.setTeamInfo(msg.alive.A, msg.alive.B);
+    if (Game.teams.alive.A !== msg.alive.A || Game.teams.alive.B !== msg.alive.B) {
+      Object.assign(Game.teams.alive, msg.alive);
+      Game.ui.setTeamInfo(msg.alive.A, msg.alive.B);
+    }
     Game.weapons.guns.forEach((g, i) => {
       g.taken = msg.guns[i];
       g.root.setEnabled(!g.taken);
@@ -276,7 +280,9 @@ Game.network = (() => {
       }
     timer -= dt;
     if (timer > 0 && !action) return;
-    timer = 0.066;
+    // Carry the fractional interval across frames. Skip obsolete frames after a stall.
+    timer = Math.min(1 / 15, Math.max(0, timer + 1 / 15));
+    if (!guest() && !Game.player.active) timer = 0.5;
     if (!guest()) snapshot();
     else if (Game.player.active && !Game.player.dead) {
       const c = Game.scene.activeCamera;

@@ -241,6 +241,12 @@ Game.buildings = (function () {
       const mesh = new BABYLON.Mesh((o.name || "b") + "_" + key, scene);
       vd.applyToMesh(mesh);
       mesh.material = g.mat;
+      // Rendering-only cutoffs. Keep the original collision and ray geometry.
+      if(Game.device.tier!=="high") {
+        const detail=key==="props" && o.name==="b";
+        const range=detail?340:740;
+        mesh.addLODLevel(range*(Game.device.tier==="medium"?1.22:1),null);
+      }
       if (g.parts) mesh.sections = g.parts;
       mesh.checkCollisions = o.collide !== false && key !== "slab";            // walls, furniture, vehicles block you; floors and roofs are walked ON (player.js ray test)
       mesh.metadata = { castShadow: o.shadow !== false, destructible: !!o.destructible, walkable: key === "slab" };
@@ -560,7 +566,17 @@ Game.buildings = (function () {
     const mats = { walls: wallMat, slab: M.roof, props: M.props };
     const faded = U.mixColor([accent[0] * 0.8, accent[1] * 0.8, accent[2] * 0.8], DUST, 0.4);   // sun-faded, dusty paint instead of bright cartoon colours
     const groups = {};
-    for (const p of pieces) {
+    // Bound breach size even on warehouse walls and large roof slabs.
+    function* panels(p) {
+      if((p.key!=="walls" && p.key!=="slab") || p.rx || p.ry || p.rz || p.kind==="cyl") {
+        yield p;return;
+      }
+      const nx=Math.ceil(p.w/3),nz=Math.ceil(p.d/3),ny=Math.ceil(p.h/4);
+      const w=p.w/nx,d=p.d/nz,h=p.h/ny;
+      for(let i=0;i<nx;i++)for(let j=0;j<nz;j++)for(let k=0;k<ny;k++)
+        yield {...p,w,d,h,x:p.x+(i+.5-nx/2)*w,z:p.z+(j+.5-nz/2)*d,y:p.y+(k+.5-ny/2)*h};
+    }
+    for (const piece of pieces) for(const p of panels(piece)) {
       const gk = p.key === "walls" ? "walls" : p.key === "slab" ? "slab" : "props";
       const g = groups[gk] || (groups[gk] = newGroup(mats[gk]));
       p.color = p.key === "trim" ? faded : COL[p.key];
@@ -571,7 +587,8 @@ Game.buildings = (function () {
         lo.minimizeInPlaceFromFloats(g.pos[i],g.pos[i+1],g.pos[i+2]);
         hi.maximizeInPlaceFromFloats(g.pos[i],g.pos[i+1],g.pos[i+2]);
       }
-      (g.parts ||= []).push({start,end:g.idx.length,lo,hi});
+      (g.parts ||= []).push({start,end:g.idx.length,lo,hi,x:p.x,y:p.y,z:p.z,w:p.w,d:p.d,h:p.h,
+        slab:gk==="slab",structural:gk!=="props"});
     }
     const dg = groups.props || (groups.props = newGroup(M.props));      // sand piled against the walls
     // the front mound sits BESIDE the doorway, never in front of it
@@ -580,7 +597,8 @@ Game.buildings = (function () {
     for (const q of [[-W / 2 - 1, -D / 2], [W / 2 + 1, D / 4]])
       addMound(dg, c, { x: q[0], y: 0.0, z: q[1], w: 1.3 + rand() * 1.3, h: 0.5 + rand() * 0.5, d: 0.8 + rand() * 0.8 });
     const meshes = commit(scene, groups, { name: "b", destructible: true });
-    const building = { spec, pieces, meshes, floors: n, height: H, openings, hasRoof };
+    for(const mesh of meshes) for(const a of mesh.sections||[])a.mesh=mesh;
+    const building = { baseY:c.gy, spec, pieces, meshes, floors: n, height: H, openings, hasRoof };
     list.push(building);
     return building;
   }

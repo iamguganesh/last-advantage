@@ -18,7 +18,7 @@ for (const [memory,cores,userAgent,tier] of [[2,8,"","low"],[8,8,"Android","medi
       Scene:class {render(){}}
     }
   });
-  context.window=context;
+  context.innerWidth=1280;context.innerHeight=720;context.window=context;
   const load = name => vm.runInContext(fs.readFileSync("js/"+name+".js","utf8"),context);
   load("config");
   context.Game.world={build(){}};

@@ -1,4 +1,4 @@
-// One airframe and one ammunition ledger per round. Flight uses terrain-relative altitude.
+// One airframe and one ammunition ledger per round. Player and AI use the same world-space flight model.
 Game.aircraft = (() => {
   const V = BABYLON.Vector3,
     MB = BABYLON.MeshBuilder,
@@ -8,7 +8,8 @@ Game.aircraft = (() => {
     shots = [],
     keys = {},
     mats = {};
-  let scene,
+  let motion,
+    scene,
     root,
     rotor,
     tail,
@@ -115,6 +116,7 @@ Game.aircraft = (() => {
     const base = Game.world.teamBBase;
     p.set(base.x, base.y + 1.7, base.z);
     heading = -Math.PI / 2;
+    motion = Game.flight.start(heading);
     altitude = elapsed = gunCD = missileCD = lockTime = 0;
     target = null;
     trigger = false;
@@ -144,7 +146,7 @@ Game.aircraft = (() => {
     button = document.createElement("button");
     button.textContent = "MISSILE";
     button.style.cssText =
-      "position:fixed;right:12%;top:28%;padding:14px;background:#71351de8;color:white;border:1px solid #ffc57e;z-index:15";
+      "position:fixed;right:clamp(110px,18vw,165px);top:clamp(70px,23vh,140px);padding:12px;background:#71351de8;color:white;border:1px solid #ffc57e;z-index:25";
     button.onclick = () => (trigger = true);
     hud.hidden = button.hidden = true;
     document.body.append(hud, button);
@@ -163,16 +165,18 @@ Game.aircraft = (() => {
   }
   function interact(cam) {
     if (air.flying) {
-      if (altitude > 3 || Math.abs(air.speed) > 9) Game.ui.toast("Slow down and descend before leaving");
+      if (!motion.grounded || Math.abs(air.speed) > 9) Game.ui.toast("Slow down and descend before leaving");
       else leave();
       return true;
     }
     if (!available(cam) || Game.objects.carrying || Game.bike.riding) return false;
+    motion = Game.flight.start(heading);
     air.running = air.flying = true;
+    Game.ui.flightMode(true);
     Game.player.face(0);
     Game.ui.toast(
       Game.ui.touch
-        ? "Sprint to climb · Aim to descend"
+        ? "Tap CLIMB or DOWN · Tap again to level off"
         : "Space climb · Ctrl descend · R missile · E exit on ground",
       5,
     );
@@ -190,6 +194,7 @@ Game.aircraft = (() => {
     const q = p.add(forward(heading + Math.PI / 2).scale(6));
     cam.position.set(q.x, Game.world.heightAt(q.x, q.z) + 1.7, q.z);
     Game.fparms.attach(cam);
+    Game.ui.flightMode(false);
     Game.player.face(heading);
   }
   function damage(n) {
@@ -211,27 +216,55 @@ Game.aircraft = (() => {
     Game.ui.toast("Aircraft destroyed", 3);
   }
   function fly(dt, throttle, turn, lift) {
-    altitude = clamp(altitude + lift * dt * 23, 0, model.ceiling);
-    if (jet() && throttle > 0 && altitude < 12) altitude += dt * 14;
-    const speed =
-      jet() && altitude > 4
-        ? Math.max(38, throttle * model.speed)
-        : Math.max(jet() ? 0 : -15, throttle * model.speed);
-    air.speed += (speed - air.speed) * Math.min(1, dt * 1.8);
-    heading += turn * model.turn * dt;
-    p.addInPlace(forward(heading).scale(air.speed * dt));
-    const limit = Game.config.map.half - 20;
-    if (Math.abs(p.x) > limit || Math.abs(p.z) > limit) {
-      heading = Math.atan2(-p.x, -p.z);
-      p.x = clamp(p.x, -limit, limit);
-      p.z = clamp(p.z, -limit, limit);
+    const previous = p.clone();
+    Game.flight.step(
+      motion,
+      p,
+      model,
+      jet(),
+      dt,
+      throttle,
+      turn,
+      lift,
+      Game.world.heightAt,
+      Game.config.map.half - 20,
+    );
+    // Sweep the fuselage center through nearby intact triangles. The same
+    // query works after a wall is breached, without a separate collision map.
+    const path = p.subtract(previous),
+      distance = path.length();
+    if (distance > 0.001 && motion.height < 40) {
+      for (const b of Game.buildings.list) {
+        if (
+          Math.abs(b.spec.x - p.x) > b.spec.w + b.spec.d + 6 ||
+          Math.abs(b.spec.z - p.z) > b.spec.w + b.spec.d + 6
+        )
+          continue;
+        const ray = new BABYLON.Ray(previous, path.scale(1 / distance), distance);
+        const impact = scene.pickWithRay(ray, (m) => m.isEnabled() && b.meshes.includes(m));
+        if (!impact?.hit) continue;
+        p.copyFrom(previous);
+        motion.damage += Math.min(200, Math.max(0, distance / dt - 3) * 4);
+        motion.vx = motion.vz = motion.vy = motion.speed = 0;
+        motion.height = Math.max(0, p.y - floor() - 1.7);
+        motion.grounded = motion.height === 0;
+        break;
+      }
     }
-    p.y = floor() + 1.7 + altitude;
-    root.rotation.y = heading;
-    root.rotation.z += (-turn * (jet() ? 0.58 : 0.21) - root.rotation.z) * dt * 4;
-    root.rotation.x = jet() ? -0.08 * lift : air.speed * 0.003;
-    rotor.rotation.y += dt * 30;
-    tail.rotation.x += dt * 51;
+    heading = motion.yaw;
+    altitude = motion.height;
+    air.speed = motion.speed;
+    root.rotation.set(-motion.pitch, heading, motion.roll);
+    rotor.rotation.y += dt * 30 * motion.rpm;
+    tail.rotation.x += dt * 51 * motion.rpm;
+    if (motion.damage > 0) {
+      damage(motion.damage);
+      if (!air.hp) {
+        Game.destruction.blast(p.clone(), "B");
+        return;
+      }
+      Game.ui.toast("Impact · airframe damaged", 2);
+    }
     if (pilot) {
       pilot.x = p.x;
       pilot.y = p.y;
@@ -247,8 +280,9 @@ Game.aircraft = (() => {
       clamp(down("KeyD") - down("KeyA") + u.moveX, -1, 1),
       Number(keys.Space || u.sprint || false) - Number(keys.ControlLeft || keys.KeyC || u.aim || false),
     );
+    if (!air.flying) return;
     cam.position.copyFrom(p.add(forward(heading).scale(-14)));
-    cam.position.y += 7;
+    cam.position.y = Math.max(cam.position.y + 7, Game.world.heightAt(cam.position.x, cam.position.z) + 1);
     cam.rotation.set(pitch, heading + yaw, 0);
     cam.fov = 1.05;
     cam.computeWorldMatrix(true);
@@ -347,10 +381,11 @@ Game.aircraft = (() => {
     const angle = Math.atan2(Math.sin(delta), Math.cos(delta));
     fly(
       dt,
-      jet() ? 0.75 : dist(goal) > 95 ? 0.88 : 0,
-      clamp(angle * 2, -1, 1),
-      air.missiles ? clamp(65 - altitude, -1, 1) : -1,
+      air.missiles ? (jet() ? 0.8 : dist(goal) > 95 ? 0.88 : 0) : jet() && altitude > 1 ? 0.2 : 0,
+      air.missiles ? clamp(angle * 2, -1, 1) : 0,
+      air.missiles ? clamp((90 - altitude) * 0.08, -0.45, 1) : -0.27,
     );
+    if (!pilot) return;
     if (air.rounds && gunCD <= 0 && dist(victim) < 160 && Math.abs(angle) < 0.45 && altitude > 30) {
       const aim = new V(victim.x, victim.y + (victim.id === undefined ? 0 : 1), victim.z).subtract(p);
       const length = aim.length();
@@ -373,8 +408,7 @@ Game.aircraft = (() => {
     }
     if (!air.missiles) {
       // Return the pilot to the battle after the last attack pass.
-      altitude = Math.max(0, altitude - 45 * dt);
-      if (altitude < 2) {
+      if (motion.grounded && air.speed < 8) {
         pilot.pilot = false;
         pilot.root.setEnabled(true);
         pilot.y = floor();
@@ -454,7 +488,11 @@ Game.aircraft = (() => {
           Math.ceil(air.hp) +
           " HP  " +
           Math.round(altitude) +
-          " m  GUN " +
+          " m  " +
+          Math.round(air.speed) +
+          " m/s " +
+          (motion.stall ? " STALL " : "") +
+          " GUN " +
           air.rounds +
           "  MSL " +
           air.missiles) +
