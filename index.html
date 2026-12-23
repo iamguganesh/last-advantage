@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Last Advantage</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: sans-serif; }
+  #gameCanvas { width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+  #rotate { display: none; position: fixed; inset: 0; z-index: 99; background: #000; color: #fff; align-items: center;
+            justify-content: center; text-align: center; font: 20px sans-serif; padding: 20px; }
+  @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }   /* phones: ask for landscape */
+  @media (pointer: coarse) { #legend { display: none; } }
+  #legend { position: fixed; top: 10px; left: 10px; color: #fff; background: rgba(0,0,0,.55);
+            padding: 8px 12px; border-radius: 6px; font-size: 13px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<div id="rotate">Please rotate your phone to landscape</div>
+<div id="legend">
+  <b>MAP VIEWER (temporary)</b><br>
+  Drag mouse = look &nbsp; W/A/S/D = move &nbsp; Q/E = down/up &nbsp; Shift = fast<br>
+  1 = Team A spawn &nbsp; 2 = Team B base &nbsp; 3 = overview &nbsp; 4 = Team A camp<br>
+  C = copy your position (paste it to Claude) &nbsp; P = first person (hands)<br>
+  Cyan = Team A &nbsp; Red = Team B &nbsp; Yellow = resource sites &nbsp; Small boxes = bike spots &nbsp; Green = gun spots
+</div>
+
+<!-- Babylon.js engine: loaded from the libs/ folder (fast). If the file is missing, falls back to the internet copy. -->
+<script src="libs/babylon.js"></script>
+<script>window.BABYLON || document.write('<script src="https://cdn.babylonjs.com/babylon.js"><\/script>');</script>
+<script src="libs/babylonjs.loaders.min.js"></script>
+<script>(window.BABYLON && BABYLON.GLTFFileLoader) || document.write('<script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"><\/script>');</script>
+
+<!-- Our files. ORDER MATTERS: config and utils first, main last. -->
+<script src="js/config.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/world.js"></script>
+<script src="js/roads.js"></script>
+<script src="js/places.js"></script>
+<script src="js/viewer.js"></script>
+<script src="js/buildings.js"></script>
+<script src="js/zone-teamA.js"></script>
+<script src="js/settlements.js"></script>
+<script src="js/rocks.js"></script>
+<script src="js/props.js"></script>
+<script src="js/grass.js"></script>
+<script src="js/player.js"></script>
+<script src="js/fparms.js"></script>
+<script src="js/bike.js"></script>
+<script src="js/teams.js"></script>
+<script src="js/weapons.js"></script>
+<script src="js/objects.js"></script>
+<script src="js/resources.js"></script>
+<script src="js/bikes.js"></script>
+<script src="js/helicopter.js"></script>
+<script src="js/jet.js"></script>
+<script src="js/destruction.js"></script>
+<script src="js/bots.js"></script>
+<script src="tacticalController.js"></script>
+<script src="js/effects.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/loader.js"></script>
+<script src="js/scatter.js"></script>
+<script src="js/shadows.js"></script>
+<script src="js/network.js"></script>
+<script src="js/minimap.js"></script>
+<script src="js/bike-terrain.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,256 @@
+/* player.js — FIRST-PERSON PLAYER (version 2: shooting-game controls).
+   P = switch between the map viewer and first person.   In first person: click the game to capture the mouse,
+   W/A/S/D walk, Shift sprint, Space jump, C or Ctrl = sit/crouch (C toggles, Ctrl holds), mouse look,
+   Left mouse = fire (weapons.js), Right mouse = aim (zoom), E = use / pick up, F rifle, B ride bike, T tune hands,
+   Esc releases the mouse, P goes back to the viewer.
+   Phones: the same actions come from the on-screen buttons in ui.js (Game.ui.input). */
+Game.player = (function () {
+  const EYE = 1.7, EYE_CROUCH = 1.05, WALK = 3.8, SPRINT = 6.6, JUMP = 5.0, GRAV = 16, SENS = 0.0022, TOUCH_SENS = 0.0045;
+  const ADS_FOV = 0.62, ADS_SENS = 0.55;
+  let scene = null, cam = null, active = false, locked = false, first = true;
+  let yaw = 0, pitch = 0, vy = 0, onGround = false, jumpReq = false, hint = null, lastX = 0, lastZ = 0;
+  let eye = EYE, crouchTog = false, kickP = 0, kickY = 0, mouseFire = false, mouseAim = false;
+  let health = 100, dead = false, deadT = 0, sinceHit = 99;
+  const keys = {};
+  const NOINPUT = { moveX: 0, moveY: 0, lookX: 0, lookY: 0, fire: false, aim: false, sprint: false };
+  const U = () => (Game.ui && Game.ui.input) || NOINPUT;
+  const isTouch = () => !!(Game.ui && Game.ui.touch);
+  const state = { moving: false, sprint: false, speed: 0, fwd: 0, strafe: 0, dYaw: 0, dPitch: 0, crouch: false, aiming: false };   // read by fparms.js / weapons.js
+
+  function init(s) {
+    scene = s;
+    cam = new BABYLON.UniversalCamera("fp", new BABYLON.Vector3(0, 10, 0), scene);
+    cam.minZ = 0.03; cam.maxZ = 5000; cam.fov = 1.0; cam.inertia = 0;
+    cam.checkCollisions = true;
+    cam.ellipsoid = new BABYLON.Vector3(0.4, 0.8, 0.4);
+    cam.ellipsoidOffset = new BABYLON.Vector3(0, -0.5, 0);     // body below the eye; fits through 2.1 m doors
+    cam.applyGravity = false;                                  // we do gravity ourselves from the terrain height
+
+    hint = document.createElement("div");
+    hint.style.cssText = "position:fixed;bottom:14px;left:50%;transform:translateX(-50%);color:#fff;background:rgba(0,0,0,.55);" +
+                         "padding:6px 12px;border-radius:6px;font:13px sans-serif;display:none;pointer-events:none;white-space:nowrap";
+    hint.textContent = "Click = capture mouse   WASD move   Shift sprint   Space jump   C sit   LMB fire   RMB aim   E use   F rifle   B bike   P = map";
+    document.body.appendChild(hint);
+
+    window.addEventListener("keydown", (e) => {
+      keys[e.code] = true;
+      if (e.code === "KeyP") toggle();
+      if (active && e.code === "KeyB") toggleBike();
+      if (active && e.code === "KeyC" && !e.repeat) toggleCrouch();
+      if (active && e.code === "KeyE" && !e.repeat) interact();
+      if (active && e.code === "Space") { jump(); e.preventDefault(); }
+      if (active && e.code === "ControlLeft") e.preventDefault();
+    });
+    window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+    Game.canvas.addEventListener("click", () => {
+      if (active && !locked && !isTouch() && Game.canvas.requestPointerLock) Game.canvas.requestPointerLock();
+    });
+    Game.canvas.addEventListener("mousedown", (e) => {
+      if (!active || !locked) return;
+      if (e.button === 0) mouseFire = true;
+      if (e.button === 2) mouseAim = true;
+    });
+    window.addEventListener("mouseup", (e) => {
+      if (e.button === 0) mouseFire = false;
+      if (e.button === 2) mouseAim = false;
+    });
+    Game.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    document.addEventListener("pointerlockchange", () => {
+      locked = document.pointerLockElement === Game.canvas;
+      if (!locked) { mouseFire = false; mouseAim = false; }
+    });
+    document.addEventListener("mousemove", (e) => {
+      if (!active || !locked) return;
+      const s = SENS * (state.aiming ? ADS_SENS : 1);
+      const dx = (e.movementX || 0) * s, dy = (e.movementY || 0) * s;
+      yaw += dx; pitch = Math.max(-1.45, Math.min(1.45, pitch + dy));
+      state.dYaw += dx; state.dPitch += dy;
+    });
+  }
+
+  function toggleBike() {                                              // get on / off a dirt bike
+    if (!active || !Game.bike) return;
+    if (Game.bike.riding) {
+      const d = Game.bike.dismount();
+      cam.position.set(d.x, d.y + EYE, d.z); yaw = d.yaw; pitch = 0; vy = 0; cam.fov = 1.0; eye = EYE;
+      lastX = d.x; lastZ = d.z; state.speed = 0;
+      Game.fparms.attach(cam);
+    } else if (Game.bike.tryMount(cam.position.x, cam.position.z)) {
+      Game.fparms.detach(); yaw = 0; pitch = 0.12; cam.fov = 1.12;   // yaw is now the head turn relative to the bike
+      crouchTog = false; mouseFire = false; mouseAim = false;
+    } else {
+      const n = Game.bike.nearest(cam.position.x, cam.position.z), old = hint.textContent;
+      const msg = "No bike within reach. The nearest bike is " + Math.round(n.dist) + " m away.";
+      if (Game.ui) Game.ui.toast(msg, 2.5);
+      hint.textContent = msg;
+      setTimeout(() => { hint.textContent = old; }, 2500);
+    }
+  }
+
+  function toggleCrouch() { if (active && !(Game.bike && Game.bike.riding)) crouchTog = !crouchTog; }
+  function jump() { jumpReq = true; }
+  function addRecoil(up, side) { kickP += up; kickY += side; }        // called by weapons.js on every shot
+  function wantsFire() { return active && !dead && (mouseFire || U().fire); }
+
+  function interact() {                                                // E / USE button: guns, ammo boxes, movable objects
+    if (!active || dead) return false;
+    for (const m of ["weapons", "objects", "resources"]) if (Game[m] && Game[m].interact && Game[m].interact(cam)) return true;
+    if (Game.ui) Game.ui.toast("Nothing here to use", 1.2);
+    return false;
+  }
+
+  // ---------- health ----------
+  function damage(n) {                                                 // called by bots.js when a bullet hits you
+    if (!active || dead) return;
+    health = Math.max(0, health - n); sinceHit = 0;
+    if (Game.ui) { Game.ui.setHealth(health); Game.ui.damageFlash(); }
+    if (health <= 0) die();
+  }
+    function die() {
+    if (Game.bike && Game.bike.riding) toggleBike();                   // get off the bike first
+    dead = true; deadT = 3.5; mouseFire = false; mouseAim = false;
+    const u = U(); u.fire = false; u.aim = false; u.sprint = false; u.moveX = 0; u.moveY = 0;
+    if (Game.ui) Game.ui.banner("YOU WERE ELIMINATED", 3.5);
+    if (Game.teams) Game.teams.eliminate(Game.teams.role);             // your team loses one player; if it was the last, the other team wins
+  }
+
+    function spawnPoint() {                                              // where you stand at the start of a round, by role
+    const W = Game.world, role = (Game.teams && Game.teams.role) || "A";
+    let x, z;
+    if (role === "B") {
+      const b = W.teamBBase, a = Math.random() * 6.283, r = 3 + Math.random() * 7;
+      x = b.x + Math.cos(a) * r; z = b.z + Math.sin(a) * r;
+    } else { const s = W.teamASpawn; x = s.x + 4; z = s.z + 4; }
+    return { x, z, y: W.heightAt(x, z), yaw: Math.atan2(-x, -z) };     // looking toward the map centre
+  }
+
+    function respawn() {                                                 // back to your team's start with full health and no weapon
+    const sp = spawnPoint();
+    dead = false; health = 100; sinceHit = 99; vy = 0; eye = EYE; crouchTog = false; kickP = 0; kickY = 0;
+    cam.position.set(sp.x, sp.y + EYE, sp.z);
+    cam.cameraDirection.set(0, 0, 0); cam.rotation.z = 0;
+    yaw = sp.yaw; pitch = 0.05; lastX = cam.position.x; lastZ = cam.position.z; state.speed = 0;
+    if (Game.weapons) Game.weapons.reset();
+    if (Game.ui) Game.ui.setHealth(100);
+  }
+
+  function toggle() { active ? exit() : enter(); }
+
+  function enter() {
+    if (active) return;
+    const v = Game.viewer && Game.viewer.cam;
+    if (v) v.detachControl();
+     if (first) {                                               // first time: stand at your team's start, looking at the map centre
+      const sp = spawnPoint();
+      cam.position.set(sp.x, sp.y + EYE, sp.z);
+      yaw = sp.yaw; pitch = 0.05; first = false;
+    }
+    scene.activeCamera = cam;
+    Game.fparms.attach(cam);
+    active = true; vy = 0; eye = EYE; crouchTog = false; hint.style.display = isTouch() ? "none" : "block";
+    lastX = cam.position.x; lastZ = cam.position.z; state.speed = 0;
+    if (!isTouch() && Game.canvas.requestPointerLock) Game.canvas.requestPointerLock();
+  }
+
+  function exit() {
+    if (!active) return;
+    if (Game.bike && Game.bike.riding) { const d = Game.bike.dismount(); cam.position.set(d.x, d.y + EYE, d.z); Game.fparms.attach(cam); }
+    cam.fov = 1.0; eye = EYE; crouchTog = false; mouseFire = false; mouseAim = false; kickP = 0; kickY = 0;
+    const u = U(); u.fire = false; u.aim = false; u.sprint = false; u.moveX = 0; u.moveY = 0; u.lookX = 0; u.lookY = 0;
+    active = false; hint.style.display = "none";
+    if (document.exitPointerLock) document.exitPointerLock();
+    Game.fparms.detach();
+    const v = Game.viewer && Game.viewer.cam;
+    if (v) { scene.activeCamera = v; v.attachControl(Game.canvas, true); }
+  }
+
+  function update(dt) {
+    if (!active) return;
+    dt = Math.min(dt, 0.05);
+    if (dead) {                                                        // eliminated: camera sinks and tilts, then respawn
+      deadT -= dt;
+      cam.rotation.z += (0.9 - cam.rotation.z) * Math.min(1, dt * 3);
+      const gy = Game.world.heightAt(cam.position.x, cam.position.z) + 0.4;
+      cam.position.y += (gy - cam.position.y) * Math.min(1, dt * 4);
+      if (deadT <= 0 && !Game.teams) respawn();                        // with teams: you stay down until the round restarts (teams.js calls respawn)
+      return;
+    }
+    sinceHit += dt;
+    if (health < 100 && sinceHit > 8) { health = Math.min(100, health + 3 * dt); if (Game.ui) Game.ui.setHealth(health); }   // slow regeneration
+    const u = U(), riding = !!(Game.bike && Game.bike.riding);
+    const aimed = !riding && (mouseAim || u.aim);
+    state.aiming = aimed;
+
+    if (u.lookX || u.lookY) {                                          // touch look (drag on the right side of the screen)
+      const s = TOUCH_SENS * (aimed ? ADS_SENS : 1), tx = u.lookX * s, ty = u.lookY * s;
+      yaw += tx; pitch = Math.max(-1.45, Math.min(1.45, pitch + ty));
+      state.dYaw += tx; state.dPitch += ty; u.lookX = 0; u.lookY = 0;
+    }
+    kickP *= Math.exp(-9 * dt); kickY *= Math.exp(-9 * dt);            // recoil settles back
+
+    if (riding) {                                                      // ON THE BIKE: the bike drives, the camera sits on the rider's head
+      Game.bike.drive(dt, keys);
+      yaw = Math.max(-2.2, Math.min(2.2, yaw));
+      const e = Game.bike.eye();
+      cam.position.copyFromFloats(e.x, e.y, e.z);
+      cam.rotation.set(pitch + e.pitch * 0.5, e.yaw + yaw, e.roll * 0.35);
+      state.speed = Math.abs(Game.bike.speed()); state.moving = false; state.sprint = false; state.crouch = false;
+      state.dYaw *= 0.5; state.dPitch *= 0.5;
+      lastX = cam.position.x; lastZ = cam.position.z;
+      return;
+    }
+    cam.rotation.set(pitch - kickP, yaw + kickY, 0);
+    cam.fov += ((aimed ? ADS_FOV : 1.0) - cam.fov) * Math.min(1, dt * 10);
+
+    let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + u.moveY;
+    let r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + u.moveX;
+    f = Math.max(-1, Math.min(1, f)); r = Math.max(-1, Math.min(1, r));
+    state.fwd = f; state.strafe = r;                           // read by fparms.js (weapon tilts when strafing)
+
+    const ctrl = !!keys.ControlLeft;
+    const wantSprint = !!(keys.ShiftLeft || keys.ShiftRight || u.sprint) && f > 0.2;
+    const sprint = wantSprint && !ctrl;
+    if (sprint) crouchTog = false;                             // sprinting stands you up
+    const crouching = crouchTog || ctrl;
+    state.crouch = crouching;
+    const speed = (sprint ? SPRINT : WALK) * (crouching ? 0.5 : 1);
+    eye += ((crouching ? EYE_CROUCH : EYE) - eye) * Math.min(1, dt * 10);
+
+    let dx = 0, dz = 0;
+    const len = Math.hypot(f, r);
+    if (len > 0) {
+      const mag = Math.min(1, len); f /= len; r /= len;
+      dx = (Math.sin(yaw) * f + Math.cos(yaw) * r) * speed * mag * dt;
+      dz = (Math.cos(yaw) * f - Math.sin(yaw) * r) * speed * mag * dt;
+    }
+    const W = Game.world, p = cam.position, lim = Game.config.map.half - 30;
+    const actual = Math.hypot(p.x - lastX, p.z - lastZ) / Math.max(dt, 1e-4);     // real horizontal speed (m/s), after collisions
+    state.speed += (actual - state.speed) * Math.min(1, dt * 12);
+    lastX = p.x; lastZ = p.z;
+    if (Math.abs(p.x + dx) > lim) dx = 0;
+    if (Math.abs(p.z + dz) > lim) dz = 0;
+    if ((dx || dz) && W.slopeAt(p.x + dx, p.z + dz) > 0.9 &&
+        W.heightAt(p.x + dx, p.z + dz) > W.heightAt(p.x, p.z)) { dx = 0; dz = 0; }       // too steep to climb
+
+    let groundY = W.heightAt(p.x + dx, p.z + dz) + eye;
+    // floors, stairs and roofs of buildings: cast a ray down from the eye and stand on whatever is there
+    const ray = new BABYLON.Ray(new BABYLON.Vector3(p.x + dx, p.y, p.z + dz), new BABYLON.Vector3(0, -1, 0), eye + 1.5);
+    const hit = scene.pickWithRay(ray, (m) => !!(m.metadata && m.metadata.walkable));
+    if (hit && hit.hit && hit.pickedPoint) groundY = Math.max(groundY, hit.pickedPoint.y + eye);
+    if (jumpReq && onGround) { vy = JUMP; onGround = false; crouchTog = false; }
+    jumpReq = false;
+    vy -= GRAV * dt;
+    let ny = p.y + vy * dt;
+    if (ny <= groundY || (onGround && vy <= 0 && groundY - p.y > -0.8)) { ny = groundY; vy = 0; onGround = true; }
+    else onGround = false;
+    cam.cameraDirection.copyFromFloats(dx, ny - p.y, dz);   // Babylon moves the camera and stops it at building walls
+
+    state.moving = (dx !== 0 || dz !== 0) && onGround;
+    state.sprint = sprint;
+    Game.player.state.dYaw *= 0.5; Game.player.state.dPitch *= 0.5;   // arm lag fades out
+  }
+  return {
+    init, update, toggle, enter, exit, state, jump, damage, respawn, toggleCrouch, toggleBike, interact, addRecoil, wantsFire,
+    get active() { return active; }, get dead() { return dead; }, get health() { return health; }
+  };
+})();
