@@ -23,9 +23,9 @@ Game.minimap = (function () {
 
     wrap = document.createElement("div");
     wrap.style.cssText = "position:fixed;z-index:19;display:none;pointer-events:none;text-align:center;font:11px sans-serif;color:#fff;text-shadow:0 1px 2px #000;" +
-    (touch ? "left:50%;top:6px;transform:translateX(-50%);" : "left:16px;bottom:56px;");
+    (touch ? "left:clamp(170px,30vw,calc(100vw - 318px));top:6px;transform:translateX(-50%);" : "left:16px;bottom:56px;");
     mini = document.createElement("canvas"); mini.width = mini.height = MS; mctx = mini.getContext("2d");
-    const css = touch ? 124 : MS;
+    const css = touch ? 86 : MS;
     mini.style.cssText = "width:" + css + "px;height:" + css + "px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:#222;box-shadow:0 0 8px #000";
     label = document.createElement("div");
     wrap.appendChild(mini); wrap.appendChild(label); document.body.appendChild(wrap);
@@ -93,6 +93,11 @@ Game.minimap = (function () {
   // ---------- pins ----------
   function pins() {
     const W = Game.world, out = [{ x: W.teamASpawn.x, z: W.teamASpawn.z, color: "#3df", letter: "A" }];
+    const cam=Game.scene.activeCamera;
+    if(cam && !Game.aircraft.flying && !Game.bike.riding){
+      const n=Game.bike.nearest(cam.position.x,cam.position.z);
+      if(n.bike)out.push({x:n.bike.s.x,z:n.bike.s.z,color:"#7ffa93",letter:"D"});
+    }
     if (SHOW_BASE_B) out.push({ x: W.teamBBase.x, z: W.teamBBase.z, color: "#f44", letter: "B" });
     const r = Game.resources && Game.resources.site;
     if (r) out.push({ x: r.x, z: r.z, color: "#fd2", letter: "R" });
@@ -172,7 +177,7 @@ Game.minimap = (function () {
     if (!base) return;
     if (!ready) generate();
     const P = Game.player, act = !!(P && P.active);
-    wrap.style.display = act && ready ? "block" : "none";
+    wrap.style.display = act && ready && (!Game.ui.touch || innerWidth>535) ? "block" : "none";
     if (!act) { if (fullOpen) closeFull(); return; }
     if (!ready) return;
     const cam = Game.scene.activeCamera;

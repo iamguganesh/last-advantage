@@ -48,6 +48,42 @@ const { chromium } = require("playwright"),
     assert.ok(metrics.active && metrics.touch && metrics.tier === "low");
     assert.ok(metrics.meshes < 500 && metrics.indices < 3000000 && metrics.buttons === 1);
     await page.evaluate(() => {
+      Game.teams.role="A";
+      Game.player.respawn();
+      Game.ui.update(.016);
+    });
+    const bike = page.locator(".laBtn.bik");
+    assert.equal(await bike.textContent(),"RIDE");
+    await bike.tap({timeout:60000});
+    assert.ok(await page.locator(".gas").isVisible());
+    const session=await page.context().newCDPSession(page);
+    const touch=async(type, touchPoints)=>session.send("Input.dispatchTouchEvent",{type,touchPoints});
+    async function point(selector,id,offset=0){
+      const {x,y,width,height}=await page.locator(selector).boundingBox();
+      return {id,x:x+width/2+offset,y:y+height/2};
+    }
+    const gas=await point(".gas",1),stick=await point(".laJoy",2,34);
+    const drive=()=>page.evaluate(()=>{
+      const s=Game.bike.riding.s;
+      const x=s.x, yaw=s.yaw;
+      for(let i=0;i<12;i++)Game.player.update(.03);
+      return {distance:Math.abs(s.x-x), turn:Math.abs(s.yaw-yaw),speed:s.v};
+    });
+    await touch("touchStart",[gas,stick]);
+    const moving=await drive();
+    assert.ok(moving.distance>.1 && moving.turn>.01 && moving.speed>1,JSON.stringify(moving));
+    await touch("touchEnd",[]);
+    await touch("touchStart",[await point(".brake",3)]);
+    assert.ok((await drive()).speed<0);
+    await touch("touchEnd",[]);
+    await touch("touchStart",[await point(".boost",4)]);
+    assert.ok((await drive()).speed>1);
+    await touch("touchCancel",[]);
+    assert.ok(await page.evaluate(()=>!Game.ui.input.boost));
+    await bike.tap();
+    assert.ok(await page.evaluate(()=>!Game.bike.riding && !Game.ui.input.gas));
+    assert.ok(await page.locator(".fire").isVisible());
+    await page.evaluate(() => {
       Game.teams.role = "B";
       Game.aircraft.reset("helicopter");
       Game.scene.activeCamera.position.copyFrom(Game.aircraft.position);

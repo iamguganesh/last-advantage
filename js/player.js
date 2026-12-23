@@ -35,7 +35,7 @@ Game.player = (function () {
     window.addEventListener("keydown", (e) => {
       keys[e.code] = true;
       if (e.code === "KeyP") toggle();
-      if (active && e.code === "KeyB") toggleBike();
+      if (active && !e.repeat && e.code === "KeyB") toggleBike();
       if (active && e.code === "KeyC" && !e.repeat) toggleCrouch();
       if (active && e.code === "KeyE" && !e.repeat) interact();
       if (active && e.code === "Space") { jump(); e.preventDefault(); }
@@ -68,20 +68,27 @@ Game.player = (function () {
     });
   }
 
-  function toggleBike() {                                              // get on / off a dirt bike
-    if (Game.network.guest || Game.objects.carrying || Game.aircraft.flying) return;
+  function toggleBike(assigned=null) {                                              // get on / off a dirt bike
+    if (dead || Game.aircraft.flying) return;
+    if (Game.objects.carrying || Game.network.holding) return Game.ui.toast("Drop the crate with USE first",2);
+
     if (!active || !Game.bike) return;
+    if (Game.network.guest && assigned===null) {
+      const n=Game.bike.nearest(cam.position.x,cam.position.z);
+      if(Game.bike.riding || n.dist<=3.6)return Game.network.requestBike();
+    }
     if (Game.bike.riding) {
       const d = Game.bike.dismount();
       cam.position.set(d.x, d.y + EYE, d.z); yaw = d.yaw; pitch = 0; vy = 0; cam.fov = 1.0; eye = EYE;
       lastX = d.x; lastZ = d.z; state.speed = 0;
       Game.fparms.attach(cam);
-    } else if (Game.bike.tryMount(cam.position.x, cam.position.z)) {
+    } else if (Game.bike.tryMount(cam.position.x, cam.position.z, assigned)) {
+      jumpReq=false;
       Game.fparms.detach(); yaw = 0; pitch = 0.12; cam.fov = 1.12;   // yaw is now the head turn relative to the bike
       crouchTog = false; mouseFire = false; mouseAim = false;
     } else {
       const n = Game.bike.nearest(cam.position.x, cam.position.z), old = hint.textContent;
-      const msg = "No bike within reach. The nearest bike is " + Math.round(n.dist) + " m away.";
+      const msg = n.bike ? "Bike · " + Math.round(n.dist) + " m · green dot on map" : "All bikes occupied";
       if (Game.ui) Game.ui.toast(msg, 2.5);
       hint.textContent = msg;
       setTimeout(() => { hint.textContent = old; }, 2500);
@@ -94,7 +101,7 @@ Game.player = (function () {
   function wantsFire() { return active && !dead && (mouseFire || U().fire); }
 
   function interact() {                                                // E / USE button: guns, ammo boxes, movable objects
-    if (!active || dead) return false;
+    if (!active || dead || Game.bike.riding) return false;
     if(Game.network.guest){Game.network.use();return true;}
     for (const m of ["aircraft","objects", "weapons", "resources"]) if (Game[m] && Game[m].interact && Game[m].interact(cam)) return true;
     if (Game.ui) Game.ui.toast("Nothing here to use", 1.2);
@@ -120,8 +127,8 @@ Game.player = (function () {
     const W = Game.world, role = (Game.teams && Game.teams.role) || "A";
     let x, z;
     if (role === "B") {
-      const b = W.teamBBase, a = Math.random() * 6.283, r = 3 + Math.random() * 7;
-      x = b.x + Math.cos(a) * r; z = b.z + Math.sin(a) * r;
+      const b = W.teamBBase;
+      x = b.x - 5; z = b.z - 9;
     } else { const s = W.teamASpawn; x = s.x + 4; z = s.z + 4; }
     return { x, z, y: W.heightAt(x, z), yaw: Math.atan2(-x, -z) };     // looking toward the map centre
   }
@@ -197,6 +204,7 @@ Game.player = (function () {
       return;
     }
     if (riding) {                                                      // ON THE BIKE: the bike drives, the camera sits on the rider's head
+      jumpReq=false;
       Game.bike.drive(dt, keys);
       yaw = Math.max(-2.2, Math.min(2.2, yaw));
       const e = Game.bike.eye();
@@ -259,6 +267,7 @@ Game.player = (function () {
   }
   return {
     sync(hp){
+      if(hp<=0 && Game.bike.riding)toggleBike(false);
       if(hp<health)Game.ui.damageFlash();
       if(hp<=0 && !dead)Game.ui.banner("YOU WERE ELIMINATED",3);
       dead=hp<=0;health=Math.max(0,hp);Game.ui.setHealth(health);

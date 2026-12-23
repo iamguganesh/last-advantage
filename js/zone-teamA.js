@@ -49,13 +49,17 @@ Game.zoneTeamA = (function () {
         // ---- army tents: canvas walls and roof, ridge pole, door frame, guy ropes and stakes ----
     const armyMat = new BABYLON.StandardMaterial("armyTentMat", scene);
     armyMat.diffuseColor = new BABYLON.Color3(1, 1, 1); armyMat.specularColor = new BABYLON.Color3(0, 0, 0); armyMat.backFaceCulling = false;
+    armyMat.bumpTexture=Game.surfaces.texture(scene,"weave.webp",2);
+    armyMat.bumpTexture.level=.32;
+    armyMat.diffuseTexture=Game.surfaces.texture(scene,"aerial_sand.webp",.56);
+    armyMat.diffuseColor.set(1.42,1.53,1.63);
     function armyTent(X, Z, yaw) {
       const Wd = 3.6 + rand() * 0.6, L = 4.8 + rand() * 1.2, wh = 1.3, rh = 2.5 + rand() * 0.3, hw = Wd / 2, hl = L / 2;
       const Y = gy(X, Z) - 0.05, cs = Math.cos(yaw), sn = Math.sin(yaw);
       const base = rand() < 0.5 ? [0.40, 0.42, 0.28] : [0.55, 0.49, 0.35];
       const roof = [base[0] * 1.12, base[1] * 1.12, base[2] * 1.12];
       const dust = [0.58, 0.49, 0.36], dark = [0.05, 0.05, 0.045], wood = [0.30, 0.22, 0.14], rope = [0.62, 0.55, 0.40];
-      const pos = [], nor = [], col = [], idx = [];
+      const pos = [], nor = [], col = [], idx = [], uv=[];
       const toW = (p) => [X + p[0] * cs + p[2] * sn, Y + p[1], Z - p[0] * sn + p[2] * cs];
       const gp = (lx, lz) => { const w = toW([lx, 0, lz]); return [lx, gy(w[0], w[2]) - Y, lz]; };   // point on the ground
       const q = (a, b, c, d, color, ref) => {                                  // one flat panel; its normal always points away from ref
@@ -67,6 +71,7 @@ Game.zoneTeamA = (function () {
         if (nx * mx + ny * my + nz * mz < 0) { nx = -nx; ny = -ny; nz = -nz; }
         const k = 0.94 + rand() * 0.10, b0 = pos.length / 3;
         for (const p of [a, b, c, d]) {
+          uv.push(Math.abs(nx)>.6?p[2]:p[0],Math.abs(ny)>.6?p[2]:p[1]);
           const w = toW(p); pos.push(w[0], w[1], w[2]);
           nor.push(nx * cs + nz * sn, ny, -nx * sn + nz * cs); col.push(color[0] * k, color[1] * k, color[2] * k, 1);
         }
@@ -104,7 +109,7 @@ Game.zoneTeamA = (function () {
       }
       for (const s of [-1, 1]) { const g = gp(0, s * (hl + 2.2)); beam([0, rh, s * (hl + 0.45)], [g[0], g[1] + 0.2, g[2]], 0.025, rope); stake(g); }   // ridge ropes
 
-      const vd = new BABYLON.VertexData(); vd.positions = pos; vd.normals = nor; vd.colors = col; vd.indices = idx;
+      const vd = new BABYLON.VertexData(); vd.positions = pos; vd.normals = nor; vd.uvs=uv; vd.colors = col; vd.indices = idx;
       const m = new BABYLON.Mesh("armyTent", scene); vd.applyToMesh(m);
       m.material = armyMat; m.isPickable = false; m.metadata = { castShadow: true }; m.freezeWorldMatrix();
       const c = BABYLON.MeshBuilder.CreateBox("armyTentBody", { width: Wd, height: rh, depth: L }, scene);   // invisible solid body to collide with
@@ -129,15 +134,7 @@ Game.zoneTeamA = (function () {
     // for (let i = 0; i < 16; i++) { const a = rand() * 6.283, r = 8 + rand() * 38; crate(cx + Math.cos(a) * r, cz + Math.sin(a) * r); }
     // for (let i = 0; i < 8; i++) { const a = rand() * 6.283, r = 8 + rand() * 38; barrel(cx + Math.cos(a) * r, cz + Math.sin(a) * r); }
     // for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283 + rand(); const r = 55 + rand() * 20; rock(cx + Math.cos(a) * r, cz + Math.sin(a) * r); }
-    // --- real 3D models placed by hand (the tree file name comes from config.js -> models.tree; offsets are metres from the spawn centre) ---
     for (const t of [[24, -12, 0.5], [-14, -8, -0.3], [-6, 40, 1.4], [40, -5, 0.1], [18, 6, -0.6]]) armyTent(cx + t[0], cz + t[1], t[2]);
-    const models = [
-      { file: Game.config.models.tree, x: 35, z: -30, height: 4.5, yaw: 0.6, collide: false },
-      { file: Game.config.models.tree, x: 22, z: 50, height: 4.0, yaw: 2.1, collide: false },
-      { file: Game.config.models.tree, x: -55, z: 5, height: 5.0, yaw: 4.0, collide: false }
-    ];
-    for (const m of models) Game.loader.place(m.file, cx + m.x, cz + m.z, m);
-
     // --- 5 gun spots (first one to find a gun keeps it) ---
     for (const g of [[-23, 21], [31, 24], [2, -34], [14, -8], [-44, -24]]) {
       const x = cx + g[0], z = cz + g[1];

@@ -31,40 +31,8 @@ Game.rocks = (function () {
 
   // ---- rock surface: speckles, pits, cracks and blotches, with a bump map ----
   function makeMaterial(scene) {
-    const SZ = 256, rand = U.rng(C.seed + 501);
-    const tex = new BABYLON.DynamicTexture("rockTex", { width: SZ, height: SZ }, scene, true), c = tex.getContext();
-    const htex = new BABYLON.DynamicTexture("rockH", { width: SZ, height: SZ }, scene, false), hc = htex.getContext();
-    c.fillStyle = "rgb(205,205,205)"; c.fillRect(0, 0, SZ, SZ); hc.fillStyle = "rgb(128,128,128)"; hc.fillRect(0, 0, SZ, SZ);
-    for (let i = 0; i < 5000; i++) {
-      const st = rand() > 0.5 ? "rgba(255,255,255," + rand() * 0.12 + ")" : "rgba(0,0,0," + rand() * 0.16 + ")";
-      const x = rand() * SZ, y = rand() * SZ, s = 1 + rand() * 2;
-      c.fillStyle = st; c.fillRect(x, y, s, s); hc.fillStyle = st; hc.fillRect(x, y, s, s);
-    }
-    for (let i = 0; i < 60; i++) {                                     // dark and light blotches
-      const x = rand() * SZ, y = rand() * SZ, r = 8 + rand() * 30, g = c.createRadialGradient(x, y, 0, x, y, r);
-      const dark = rand() > 0.4;
-      g.addColorStop(0, dark ? "rgba(0,0,0,0.20)" : "rgba(255,255,255,0.14)"); g.addColorStop(1, "rgba(0,0,0,0)");
-      c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); hc.fillStyle = g; hc.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-    for (let i = 0; i < 16; i++) {                                     // cracks
-      let x = rand() * SZ, y = rand() * SZ;
-      c.strokeStyle = "rgba(20,14,10,0.5)"; hc.strokeStyle = "rgba(0,0,0,0.9)"; c.lineWidth = 1.2; hc.lineWidth = 2;
-      c.beginPath(); c.moveTo(x, y); hc.beginPath(); hc.moveTo(x, y);
-      for (let k = 0; k < 10; k++) { x += (rand() - 0.5) * 24; y += (rand() - 0.5) * 24; c.lineTo(x, y); hc.lineTo(x, y); }
-      c.stroke(); hc.stroke();
-    }
-    tex.update(); htex.update();
-    const src = hc.getImageData(0, 0, SZ, SZ).data;
-    const ntex = new BABYLON.DynamicTexture("rockN", { width: SZ, height: SZ }, scene, true), nc = ntex.getContext();
-    const out = nc.createImageData(SZ, SZ), STR = 3;
-    const H = (x, y) => src[(((y + SZ) % SZ) * SZ + ((x + SZ) % SZ)) * 4] / 255;
-    for (let y = 0; y < SZ; y++) for (let x = 0; x < SZ; x++) {
-      const nx = -(H(x + 1, y) - H(x - 1, y)) * STR, ny = -(H(x, y + 1) - H(x, y - 1)) * STR, l = Math.sqrt(nx * nx + ny * ny + 1), o = (y * SZ + x) * 4;
-      out.data[o] = (nx / l * 0.5 + 0.5) * 255; out.data[o + 1] = (ny / l * 0.5 + 0.5) * 255; out.data[o + 2] = (1 / l * 0.5 + 0.5) * 255; out.data[o + 3] = 255;
-    }
-    nc.putImageData(out, 0, 0); ntex.update();
-    const m = new BABYLON.StandardMaterial("rockMat", scene);
-    m.diffuseTexture = tex; m.bumpTexture = ntex; m.specularColor = new BABYLON.Color3(0.05, 0.05, 0.045);
+    const m=Game.surfaces.apply(new BABYLON.StandardMaterial("rockMat",scene),"rock_face_03",1,1,.45);
+    m.diffuseColor.set(1.32,1.51,1.63);
     return m;
   }
 

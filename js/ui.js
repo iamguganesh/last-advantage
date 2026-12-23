@@ -54,6 +54,15 @@ Game.ui = (function () {
   .laBtn.top{top:10px;width:46px;height:46px;font-size:10px}
   .laBtn.wpn{right:10px} .laBtn.bik{right:62px} .laBtn.use{right:114px} .laBtn.map{right:166px} .laBtn.mp{right:218px}
   .laBtn{box-sizing:border-box}
+  #laTouch .laBtn{background-color:rgba(17,27,31,.58);text-shadow:0 1px 3px #000}
+  #laTouch .laBtn:is(.on,.lock){background-color:#986022;border-color:#ffd884}
+  #laTouch:not(.riding) .ride,#laTouch.riding .laBtn:not(.ride,.bik,.mp),body.onBike #laAmmo{display:none}
+  #laTouch.riding .bik{right:16px;background:#843e2f}
+  #laTouch.riding .mp{right:72px}
+  .ride{width:65px;height:65px;bottom:24px;right:116px}
+  #laTouch .gas{width:82px;height:82px;right:18px;background-color:#1b564cd9;font-size:16px}
+  .ride.boost{bottom:118px;right:24px}
+  .ride.rear{bottom:104px}
   .laBtn:active{background:#64857b}
   @media(max-height:440px){
     .laBtn.fire{width:78px;height:78px;bottom:16px;right:18px}
@@ -65,6 +74,26 @@ Game.ui = (function () {
     .laKnob{left:27px;top:27px}
     body.laTouch #laTeam{font-size:10px}
     body.laTouch #laAmmo{font-size:10px;top:58px}
+  }
+  body.laTouch #laToast{top:auto;bottom:17%;max-width:42vw;white-space:normal;text-align:center;font-size:12px}
+  body.laTouch #laPrompt{bottom:31%;max-width:40vw;white-space:normal;text-align:center;font-size:12px}
+  #laTouch .laBtn:not(.spr){translate:calc(-1 * env(safe-area-inset-right,0px)) 0}
+  #laTouch :is(.spr,.laJoy),body.laTouch :is(#laHealth,#laTeam){translate:env(safe-area-inset-left,0px) 0}
+  @media(max-width:700px){
+    body.laTouch #laHealth{width:105px}
+    body.laTouch #laAmmo small{font-size:10px}
+    #laTouch .top{font-size:9px}
+  }
+  @media(orientation:portrait) and (max-width:540px){
+    #laTouch .top{top:auto;bottom:205px}
+    body.laTouch #laToast{bottom:39%;max-width:75vw}
+    body.laTouch #laPrompt{bottom:48%;max-width:75vw}
+    #laTouch .spr{left:14px;bottom:266px}
+    #laTouch .aim{bottom:264px}
+    #laTouch .jump{bottom:14px;right:124px}
+    #laTouch .sit{bottom:91px;right:125px}
+    #laTouch .fire{right:12px;bottom:25px}
+    #laTouch .laJoy{left:8px;bottom:30px}
   }
   #laPlay{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:14px 30px;font:700 18px sans-serif;background:rgba(0,0,0,.65);
           color:#fff;border:2px solid #fff;border-radius:12px;z-index:30;display:none;pointer-events:auto}`;
@@ -97,6 +126,15 @@ Game.ui = (function () {
     return b;
   }
 
+  let clearTouch;
+  function bikeMode(on){
+    if(!touchUI)return;
+    clearTouch();
+    touchUI.classList.toggle("riding",on);
+    touchUI.querySelector(".bik").textContent=on?"EXIT":"BIKE";
+    document.body.classList.toggle("onBike",on);
+    if(on)toast("Steer with the stick · Hold brake to reverse",2.5);
+  }
   function buildTouch() {
     touchUI = el("div", null, document.body); touchUI.id = "laTouch";
 
@@ -134,6 +172,11 @@ Game.ui = (function () {
     window.addEventListener("blur",cancelTouch);
     document.addEventListener("visibilitychange",cancelTouch);
     window.addEventListener("orientationchange",cancelTouch);
+    clearTouch=cancelTouch;
+    for(const [key,label] of [["gas","GAS"],["brake","BRAKE"],["boost","BOOST"],["rear","REAR"]]){
+      input[key]=false;
+      holdBtn("ride "+key,label,()=>input[key]=true,()=>input[key]=false);
+    }
     // buttons
     holdBtn("fire", "FIRE", () => { input.fire = true; }, () => { input.fire = false; });
     tapBtn("jump", "JUMP", () => Game.player.jump());
@@ -143,7 +186,7 @@ Game.ui = (function () {
     tapBtn("top wpn", "WEAPON", () => { const W = Game.weapons; if (!W || W.status().has) Game.fparms.setArmed(!Game.fparms.isArmed()); else toast("You have no weapon", 1.5); });
     tapBtn("top bik", "BIKE", () => Game.player.toggleBike());
     tapBtn("top use", "USE", () => Game.player.interact());
-    tapBtn("top map", "VIEW", () => Game.player.exit());
+    if(!Game.room)tapBtn("top map", "VIEW", () => Game.player.exit());
     tapBtn("top mp", "MAP", () => { if (Game.minimap) Game.minimap.toggleFull(); });
   }
 
@@ -184,7 +227,7 @@ Game.ui = (function () {
     document.getElementById("orders").textContent = (team === "A"
       ? "Five rifles for twenty people. Claim one at camp or reach R for supplies and a single-shot launcher. Eliminate Team B."
       : "Eliminate Team A. Use the aircraft at the runway or defend on foot.") +
-      (touch ? " Tap USE to interact." : " Press E to interact and M for the map.");
+      (touch ? " Tap USE to interact or RIDE near a bike." : " Press E to interact and M for the map.");
   }
 
   function renderTeam() { teamEl.innerHTML = "You · Team " + Game.teams.role + "<br>TEAM A alive: <b>" + teamA + "</b><br>TEAM B alive: <b>" + teamB + "</b>"; }
@@ -220,7 +263,7 @@ Game.ui = (function () {
     let num = "--", sub = "";
     if (W) {
       if (!W.has) { num = "--"; sub = "Find a rifle or reach R"; }
-      else { num = String(W.ammo); sub = W.armed ? "NO RELOAD  -  refill at ammo boxes" : "holstered  -  draw with F"; }
+      else { num = String(W.ammo); sub = W.armed ? "NO RELOAD  -  refill at ammo boxes" : (touch?"Tap WEAPON to draw":"holstered  -  draw with F"); }
     }
     if (num !== lastAmmo) { ammoNum.textContent = num; lastAmmo = num; }
     if (sub !== lastSub) { ammoSub.textContent = sub; lastSub = sub; }
@@ -231,10 +274,18 @@ Game.ui = (function () {
     }
     ammoNum.style.color = (W && W.has && W.ammo <= 5) ? "#f66" : "#fff";
 
+    if(touch && !Game.aircraft.flying && !Game.bike.riding){
+      const p=Game.scene.activeCamera.position;
+      const btn=touchUI.querySelector(".bik");
+      const near=Game.bike.nearest(p.x,p.z).dist<=3.6;
+      btn.classList.toggle("lock",near);
+      const label=near?"RIDE":"BIKE";
+      if(btn.textContent!==label)btn.textContent=label;
+    }
     const target = W ? W.spread : 8;
     gap += (target - gap) * Math.min(1, dt * 14);
     xhair.style.setProperty("--g", gap.toFixed(1) + "px");
-    xhair.style.display = (W && W.has && W.armed) ? "block" : "none";
+    xhair.style.display = (!Game.bike.riding && W && W.has && W.armed) ? "block" : "none";
 
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.style.opacity = 0; }
     if (hitT > 0) { hitT -= dt; if (hitT <= 0) hitEl.style.opacity = 0; }
@@ -244,13 +295,14 @@ Game.ui = (function () {
 
   function flightMode(flying){
     if(!touchUI)return;
-    input.aim=input.sprint=false;
+    clearTouch();
+    touchUI.querySelector(".use").textContent=flying?"EXIT":"USE";
     for(const [key,caption] of [["spr",flying?"CLIMB":"SPRINT"],["aim",flying?"DOWN":"AIM"]]){
       const b=touchUI.querySelector("."+key);
       b.classList.remove("lock");b.textContent=caption;
     }
     for(const key of ["jump","sit","bik","wpn","map"])
-      touchUI.querySelector("."+key).style.display=flying?"none":"";
+      { const btn=touchUI.querySelector("."+key); if(btn)btn.style.display=flying?"none":""; }
   }
-  return { flightMode, briefing, init, update, input, touch, toast, prompt, banner, damageFlash, setHealth, setTeamInfo, hitMarker };
+  return { bikeMode, flightMode, briefing, init, update, input, touch, toast, prompt, banner, damageFlash, setHealth, setTeamInfo, hitMarker };
 })();

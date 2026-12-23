@@ -58,7 +58,14 @@ Game.network = (() => {
       }
     };
   }
+  function park(id) {
+    const bike=Game.bike.list.find(b=>b.remoteSlot===id);
+    if(!bike)return;
+    bike.remoteSlot=0;
+    Game.bike.release(bike);
+  }
   function release(id) {
+    park(id);
     const b = Game.bots.list[id - 1];
     if (b) {
       Game.objects.remote(b, null);
@@ -99,6 +106,18 @@ Game.network = (() => {
     b.root.position.set(b.x, b.y - 0.4 * b.cr, b.z);
     b.root.rotation.y = b.yaw;
     Game.bots.animate(b, 0.065);
+    const ride=Game.bike.list.find(m=>m.remoteSlot===id);
+    if(ride){
+      if(data.action==="off")park(id);
+      else if(data.ride && Math.hypot(data.ride[0]-b.x,data.ride[2]-b.z)<3)
+        Game.bike.sync(ride,data.ride);
+      return;
+    }
+    if(data.action==="bike" && !b.crate){
+      const n=Game.bike.nearest(b.x,b.z);
+      if(n.dist<=3.6)n.bike.remoteSlot=id;
+      return;
+    }
     if (Game.objects.remote(b, pos, data.action === "use") || b.crate) return;
     if (data.action === "use") {
       const gun = Game.weapons.guns.find((g) => !g.taken && Math.hypot(g.x - b.x, g.z - b.z) < 2.2);
@@ -206,6 +225,7 @@ Game.network = (() => {
       launcher: r.available,
       guns: Game.weapons.guns.map((g) => g.taken),
       air: a.snapshot(),
+      bikes: Game.bike.list.map(b=>[b.remoteSlot || (b.botRider || b===Game.bike.riding ? -1 : 0),Game.bike.pose(b)]),
       blasts: Game.destruction.history,
       boxes: Game.objects.crates.map(({ box }) => [
         ...box.position.asArray(),
@@ -222,6 +242,7 @@ Game.network = (() => {
       received = msg.round;
       Game.destruction.reset();
       Game.weapons.reset();
+      if(Game.bike.riding)Game.player.toggleBike(false);
       Game.player.respawn();
       Game.ui.setHealth(100);
     }
@@ -230,6 +251,17 @@ Game.network = (() => {
     badge.textContent = Game.room + " · " + (msg.active ? "Team " + Game.teams.role : "Waiting for host");
     Game.resources.sync(msg.site, msg.stock, msg.launcher, !!msg.list[slot - 1][10]);
     Game.aircraft.sync(msg.air);
+    if(msg.bikes){
+      const mine=Game.bike.list[msg.bikes.findIndex(([owner])=>owner===slot)];
+      if(Game.bike.riding && Game.bike.riding!==mine)Game.player.toggleBike(false);
+      msg.bikes.forEach(([owner,pose],i)=>{
+        const bike=Game.bike.list[i];
+        if(!bike)return;
+        bike.remoteSlot=owner;
+        if(bike!==Game.bike.riding)Game.bike.sync(bike,pose);
+      });
+      if(mine && !Game.bike.riding)Game.player.toggleBike(mine);
+    }
     if (msg.alive.A === 0 || msg.alive.B === 0)
       Game.ui.banner(msg.alive[Game.teams.role] ? "VICTORY" : "DEFEAT", 1);
     if (Game.teams.alive.A !== msg.alive.A || Game.teams.alive.B !== msg.alive.B) {
@@ -274,6 +306,7 @@ Game.network = (() => {
       for (const id of peers.keys()) {
         const b = Game.bots.list[id - 1];
         b.remote = true;
+        if (b.dead) park(id);
         if (b.dead && b.crate) Game.objects.remote(b, null);
         if (!b.dead && b.alert < 6) b.hp = Math.min(100, b.hp + dt * 3);
         b.alert = Math.max(0, b.alert - dt);
@@ -296,6 +329,7 @@ Game.network = (() => {
         crouch: Game.player.state.crouch,
         moving: Game.player.state.moving,
         fire: Game.player.wantsFire() && (!Game.weapons.has || Game.fparms.isArmed()),
+        ride: Game.bike.riding ? Game.bike.pose(Game.bike.riding) : undefined,
         action,
       });
       action = "";
@@ -309,6 +343,9 @@ Game.network = (() => {
     },
     get guest() {
       return guest();
+    },
+    requestBike() {
+      action=Game.bike.riding?"off":"bike";
     },
     use() {
       action = "use";

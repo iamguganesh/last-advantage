@@ -1,0 +1,25 @@
+Poly Haven assets released under CC0
+https://polyhaven.com/license
+
+The runtime textures are resized and compressed. The panorama was tone mapped
+to sky.jpg. The denim normal map is stored as weave.webp.
+
+Greg Zaal and Jarod Guest
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+
+Rob Tuytel
+https://polyhaven.com/a/aerial_sand
+https://polyhaven.com/a/asphalt_02
+https://polyhaven.com/a/rough_plaster_03
+
+Dario Barresi
+https://polyhaven.com/a/sandy_gravel_02
+
+Charlotte Baglioni and Dario Barresi
+https://polyhaven.com/a/concrete_wall_004
+
+Dario Barresi and Rico Cilliers
+https://polyhaven.com/a/rock_face_03
+
+Greg Zaal and Rico Cilliers
+https://polyhaven.com/a/denim_fabric_06

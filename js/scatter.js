@@ -1,4 +1,4 @@
-/* scatter.js — fills the open desert with cacti, dry shrubs, dead trees and rocks.
+/* scatter.js — fills the open desert with cacti, dry shrubs and rocks.
    Uses "thin instances": thousands of copies drawn at almost the cost of one, so it stays fast in a browser.
    Each kind uses a simple placeholder shape until you put a real .glb in models/ and write its name in config.js (models: {...}).
    Change how many / where in the "kinds" list below. Counts are for a 1.5 km map and grow with map area. */
@@ -37,12 +37,6 @@ Game.scatter = (function () {
     const m = BABYLON.Mesh.MergeMeshes(parts, true); m.convertToFlatShadedMesh();
     m.material = mat(scene, "shrubMat", 0.42, 0.34, 0.22); return m;
   }
-  function makeDeadTree(scene) {
-    const t = BABYLON.MeshBuilder.CreateCylinder("p", { diameterTop: 0.05, diameterBottom: 0.14, height: 1, tessellation: 6 }, scene);
-    t.position.y = 0.5;
-    const parts = [t, cyl(scene, 0.04, 0.5, 0.15, 0.75, 0, -0.9), cyl(scene, 0.04, 0.45, -0.14, 0.65, 0, 0.9), cyl(scene, 0.03, 0.3, 0.05, 0.9, 0.1, -0.4)];
-    const m = BABYLON.Mesh.MergeMeshes(parts, true); m.material = mat(scene, "deadTreeMat", 0.36, 0.31, 0.27); return m;
-  }
   function makeRock(scene) {
     const s = BABYLON.MeshBuilder.CreateSphere("p", { diameter: 1, segments: 4 }, scene);
     s.scaling.set(1.3, 0.8, 1); s.position.y = 0.4;
@@ -54,8 +48,6 @@ Game.scatter = (function () {
   const kinds = [
     { id: "shrub",    count: 900, size: [0.5, 1.2], slopeMax: 0.45, maxY: 70, open: 0.55, canyon: 1.0, shadow: false, make: makeShrub },
     { id: "cactus",   count: 220, size: [1.8, 4.5], slopeMax: 0.35, maxY: 60, open: 0.9,  canyon: 0.3, shadow: true,  make: makeCactus },
-    { id: "deadTree", count: 90,  size: [2.5, 5],   slopeMax: 0.35, maxY: 60, open: 0.25, canyon: 1.0, shadow: true,  make: makeDeadTree },
-    { id: "tree",     count: 12,  size: [4, 6],     slopeMax: 0.3,  maxY: 50, open: 0.3,  canyon: 0.8, shadow: false, make: makeDeadTree },
   ];
 
   function blocked(x, z) {   // keep camp, base and resource sites clear

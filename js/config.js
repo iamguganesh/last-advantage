@@ -19,7 +19,7 @@ Game.config = {
   teamA: { spawn: { x: -488, z: -518 }, players: 20, guns: 5, gunRounds: 30 },
   teamB: { base: { x: 450, z: 450 }, players: 5, gunRounds: 90 },
 
-  bikes: { total: 6, perSide: 3, spotsPerSide: 10, debugBike: false },   // 2 bikes per side as designed; debugBike adds 1 extra at the camp (turn off for real matches)  // 2 per side picked from 10 possible spots
+  bikes: { total: 6, perSide: 3, spotsPerSide: 10, debugBike: false },
   // Named places (settlements). fx/fz = position from -1 to 1 across the half-map, radius = how far buildings spread, types = which
   // building types stand there (see buildings.js: 1 house 2 barracks 3 watchtower 4 warehouse 5 bunker 6 apartments 7 workshop 8 store).
   // station: true = a petrol station canopy and pumps are built in front of its store. Roads connect all of these.
@@ -61,14 +61,14 @@ Game.config = {
 
   // Turn things off here if the game feels slow
   // scale: 1 = full sharpness, 1.5 = drawn at 2/3 size then stretched (much faster on phones)
-  quality: limited ? { shadows: false, scatter: true, scale: 1.6, buildingScale: 0.6, post: false, grass: 0.3 }
-                              : Game.device.mobile ? { shadows: false, shadowDistance: 80, scatter: true, scale: 1.25, buildingScale: 0.8, post: false, grass: 0.5 }
+  quality: limited ? { shadows: "local", scatter: true, scale: 1.15, buildingScale: 0.6, post: false, grass: 0.3 }
+                              : Game.device.mobile ? { shadows: "local", shadowDistance: 80, scatter: true, scale: 1, buildingScale: 0.8, post: false, grass: 0.5 }
                               : { shadows: true, shadowDistance: 180, scatter: true, scale: 1, buildingScale: 1, post: true, grass: 1 },   // buildingScale: share of buildings kept per place
   scatterDensity: limited ? 0.32 : Game.device.mobile ? 0.5 : 1,   // 1 = normal, 0.5 = half as many plants/rocks, 2 = double
 
   // 3D model files. Put the .glb file in the models/ folder and write its name here, e.g. cactus: "cactus.glb".
   // null = use the built-in placeholder shape.
-  models: { cactus: null, shrub: null, deadTree: null, rock: null, tree: "tree_small_02_low.glb" }
+  models: { cactus: null, shrub: null, rock: null }
 };
 
 // Use the same collision layout across every participant.

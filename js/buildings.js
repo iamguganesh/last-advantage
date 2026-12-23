@@ -27,79 +27,16 @@ Game.buildings = (function () {
   COL.sheet = [0.66, 0.64, 0.60]; COL.rustp = [0.34, 0.17, 0.10];   // roof patches: bright galvanised sheet and dark rust
   const ACCENTS = [[0.36, 0.52, 0.52], [0.30, 0.40, 0.52], [0.52, 0.27, 0.22], [0.42, 0.44, 0.30], [0.62, 0.52, 0.30], [0.50, 0.50, 0.46]];   // faded paint
 
-  function rgb(c) { return "rgb(" + Math.round(Math.min(1, c[0]) * 255) + "," + Math.round(Math.min(1, c[1]) * 255) + "," + Math.round(Math.min(1, c[2]) * 255) + ")"; }
-
-  // paints a wall texture (colour) and a matching bump (normal) map. Everything is drawn twice so cracks and bricks line up.
-  function makeTextures(scene, name, base, brick, seed) {
-    const rand = U.rng(seed), S = 512, HS = 256;
-    const tex = new BABYLON.DynamicTexture(name, { width: S, height: S }, scene, true), c = tex.getContext();
-    const htex = new BABYLON.DynamicTexture(name + "H", { width: HS, height: HS }, scene, false), hc = htex.getContext();
-    hc.scale(HS / S, HS / S);
-    c.fillStyle = rgb(base); c.fillRect(0, 0, S, S);
-    hc.fillStyle = "rgb(128,128,128)"; hc.fillRect(0, 0, S, S);
-    for (let i = 0; i < 7000; i++) {                                   // grain
-      const st = rand() > 0.5 ? "rgba(255,255,255," + (rand() * 0.12) + ")" : "rgba(0,0,0," + (rand() * 0.14) + ")";
-      const x = rand() * S, y = rand() * S, sz = 1 + rand() * 2;
-      c.fillStyle = st; c.fillRect(x, y, sz, sz); hc.fillStyle = st; hc.fillRect(x, y, sz, sz);
-    }
-    for (let i = 0; i < 16; i++) {                                     // stains (colour only)
-      const x = rand() * S, y = rand() * S, r = 40 + rand() * 90;
-      const g = c.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, "rgba(70,50,30,0.28)"); g.addColorStop(1, "rgba(70,50,30,0)");
-      c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-    for (let p = 0; p < 5; p++) {                                      // exposed brick where the plaster fell off
-      const px = rand() * (S - 150), py = rand() * (S - 120), pw = 70 + rand() * 80, ph = 50 + rand() * 60;
-      c.fillStyle = "rgb(170,160,145)"; c.fillRect(px, py, pw, ph);    // mortar
-      hc.fillStyle = "rgb(60,60,60)"; hc.fillRect(px, py, pw, ph);
-      for (let row = 0; row * 14 < ph; row++) {
-        for (let bx = -16 + (row % 2) * 16; bx < pw; bx += 32) {
-          const x0 = Math.max(0, bx), x1 = Math.min(pw, bx + 31);
-          if (x1 <= x0) continue;
-          const j = 0.85 + rand() * 0.3;
-          c.fillStyle = rgb([brick[0] * j, brick[1] * j, brick[2] * j]); c.fillRect(px + x0, py + row * 14, x1 - x0, 13);
-          hc.fillStyle = "rgb(200,200,200)"; hc.fillRect(px + x0, py + row * 14, x1 - x0, 13);
-        }
-      }
-    }
-    c.lineWidth = 1.5; hc.lineWidth = 2.5;
-    for (let k = 0; k < 7; k++) {                                      // cracks
-      let x = rand() * S, y = rand() * S;
-      c.strokeStyle = "rgba(40,30,20,0.55)"; hc.strokeStyle = "rgba(0,0,0,0.9)";
-      c.beginPath(); c.moveTo(x, y); hc.beginPath(); hc.moveTo(x, y);
-      for (let s = 0; s < 14; s++) { x += (rand() - 0.5) * 26; y += 6 + rand() * 14; c.lineTo(x, y); hc.lineTo(x, y); }
-      c.stroke(); hc.stroke();
-    }
-    tex.update(); htex.update();
-    // height map -> normal map
-    const src = hc.getImageData(0, 0, HS, HS).data;
-    const ntex = new BABYLON.DynamicTexture(name + "N", { width: HS, height: HS }, scene, true), nc = ntex.getContext();
-    const out = nc.createImageData(HS, HS), STR = 3;
-    const H = (x, y) => src[(((y + HS) % HS) * HS + ((x + HS) % HS)) * 4] / 255;
-    for (let y = 0; y < HS; y++) for (let x = 0; x < HS; x++) {
-      const nx = -(H(x + 1, y) - H(x - 1, y)) * STR, ny = -(H(x, y + 1) - H(x, y - 1)) * STR;
-      const len = Math.sqrt(nx * nx + ny * ny + 1), o = (y * HS + x) * 4;
-      out.data[o] = (nx / len * 0.5 + 0.5) * 255; out.data[o + 1] = (ny / len * 0.5 + 0.5) * 255;
-      out.data[o + 2] = (1 / len * 0.5 + 0.5) * 255; out.data[o + 3] = 255;
-    }
-    nc.putImageData(out, 0, 0); ntex.update();
-    return { diffuse: tex, bump: ntex };
-  }
-
   function materials(scene) {
-    if (cache.ok) return cache;
-    const tmat = (name, t) => {
-      const m = new BABYLON.StandardMaterial(name, scene);
-      m.diffuseTexture = t.diffuse; m.bumpTexture = t.bump; m.bumpTexture.level = 1.2;
-      m.specularColor = new BABYLON.Color3(0, 0, 0); return m;
-    };
+    if(cache.ok)return cache;
     const cmat = (name, r, g, b) => {
       const m = new BABYLON.StandardMaterial(name, scene);
       m.diffuseColor = new BABYLON.Color3(r, g, b); m.specularColor = new BABYLON.Color3(0, 0, 0); return m;
     };
-    cache.adobe = tmat("adobeMat", makeTextures(scene, "adobeTex", [0.80, 0.68, 0.50], [0.55, 0.30, 0.22], 1));
-    cache.concrete = tmat("concreteMat", makeTextures(scene, "concreteTex", [0.58, 0.58, 0.55], [0.50, 0.32, 0.26], 2));
-    cache.roof = tmat("roofMat", makeTextures(scene, "roofTex", [0.42, 0.42, 0.42], [0.40, 0.30, 0.25], 3));
+    cache.adobe=Game.surfaces.apply(new BABYLON.StandardMaterial("adobeMat",scene),"rough_plaster_03",.84,.84,.36);
+    cache.adobe.diffuseColor.set(1.14,1.05,.92);
+    cache.concrete=Game.surfaces.apply(new BABYLON.StandardMaterial("concreteMat",scene),"concrete_wall_004");
+    cache.roof=Game.surfaces.apply(new BABYLON.StandardMaterial("roofMat",scene),"concrete_wall_004",.6,.6);
     cache.props = cmat("propsMat", 1, 1, 1);        // one white material: every colour comes from the vertex colours (wood, metal, tin, glass, paint...)
     cache.props.specularColor = new BABYLON.Color3(0.10, 0.10, 0.10); cache.props.specularPower = 24;
     cache.ok = true;

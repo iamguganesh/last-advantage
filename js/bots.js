@@ -647,7 +647,7 @@ Game.bots = (function () {
         b.bikeCheckT = (b.bikeCheckT || 0) - dt;
         if (b.bikeCheckT <= 0) {
           b.bikeCheckT = 3;
-          const n = Game.bike.nearest(b.x, b.z);
+          const n = Game.bike.nearest(b.x, b.z, true);
           if (n.bike && n.dist < 250) { n.bike.botRider = b; b.bikeTarget = n.bike; b.state = "tobike"; }
         }
       }

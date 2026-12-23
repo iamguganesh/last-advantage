@@ -12,7 +12,7 @@ From the project folder run
     python -m http.server 8090
 
 Open http://localhost:8090 and choose Deploy. Serve the folder over HTTP
-so the browser can load the .glb trees. Babylon.js is bundled in libs/.
+so the browser can load the textures. Babylon.js is bundled in libs/.
 
 WASD moves, Shift sprints, Space jumps, and C toggles crouch. Click to
 capture the mouse. Left mouse fires or strikes at close range when out
@@ -20,7 +20,13 @@ of ammunition. Right mouse aims. F draws or holsters a rifle. E picks
 up a rifle, refills at a depot, or carries and places a marked wooden
 crate. B mounts or leaves a nearby bike. M opens the map. P switches
 between first person and the map viewer. Phones use landscape controls
-and USE for interactions.
+and USE for interactions. Tap WEAPON to draw or holster a rifle.
+
+Each side has one starter bike and two at random spots. Tap BIKE to
+locate the nearest free bike (green dot on the minimap, D on the full map). Within 3.6 m, tap RIDE. Steer
+with the left stick, hold GAS or BOOST, and drag on the right to look.
+Hold BRAKE to slow down and reverse. REAR brakes without reversing.
+Tap EXIT to get off. On a keyboard use WASD, Shift and Space.
 
 PLAYABLE
 --------
@@ -36,11 +42,12 @@ PLAYABLE
 * Bots patrol in squads, react to sound, prioritize visible threats, flank,
   take cover, use bikes and search for lost contacts. These decisions use
   local rules. Bots do not train or retain learning between rounds.
-* The map includes settlements, roads, cliffs, grass, wind-rippled sand,
+* The map includes settlements, roads, cliffs, grass, photographed sand,
   fire, dust and six dirt bikes. Soldiers use procedural meshes and joint
   animation. No separate soldier model download is required.
 * Low, medium and high profiles use device hints. Rendering resolution
-  adapts to sustained frame rate. See js/config.js for balance and graphics.
+  adapts to sustained frame rate. See textures/CREDITS.txt for the sky,
+  ground, wall, runway and cloth assets. See js/config.js for balance and graphics.
 
 AIRCRAFT AND HEAVY WEAPONS
 --------------------------
@@ -100,7 +107,8 @@ the launcher and move crates. A guest takes over a bot slot and inherits
 its inventory and health. An eliminated slot waits for the next round.
 The host resolves hits, supplies, aircraft, destruction and round state.
 A departing guest returns the slot to bot control. Closing the host
-ends the room. Bikes are host-only and their movements are not replicated.
+ends the room. The host assigns free bikes to guests. Each rider simulates
+their own movement and shares the bike pose via the host.
 
 LIMITS AND PLAYTESTING
 ----------------------
@@ -139,5 +147,6 @@ The full-room test opens 25 isolated Chromium clients using Babylon's
 NullEngine. Allow several minutes and ample RAM. The test checks slots,
 team sizes, overflow rejection, movement, replicated structural damage,
 round reset and disconnect handling. The emulated mobile check uses a
-fixed camera and counts active meshes and indices. For production testing
+fixed camera, counts active meshes and indices, and exercises simultaneous
+steering and throttle, braking, reversing, boost, exit and flight controls. For production testing
 measure FPS, temperature and network latency on real phones and networks.

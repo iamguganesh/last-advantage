@@ -1,9 +1,7 @@
 /* bike.js — a DRIVABLE DESERT DIRT BIKE (enduro / motocross style), built from code, no model files.
    Walk up to a bike and press B to get on, B again to get off. W = throttle, S = brake (then reverse), A / D = steer,
    Space = rear brake (slides and throws dust), Shift = TURBO (fast travel for testing the map). Look around with the mouse.
-   HOW MANY BIKES: the game design is 4 per match, 2 on Team A's side and 2 on Team B's side (config bikes.total / perSide),
-   picked at random from the 10 possible spots of each side. config bikes.debugBike: true adds one extra bike next to the
-   Team A camp for testing; set it to false for real matches. Game.bike.respawn() picks new spots.
+   Each side gets one starter bike and the rest at random locations. debugBike adds a test bike.
    THE MODEL (about 20,000 vertices, 8 meshes): twin-spar frame with gussets and engine mounts, head tube, engine with finned cylinder,
    crankcase, clutch and sprocket covers, carburettor and intake boot, radiator hoses, three-part radiator shrouds with vents, tank,
    three-part seat, curved rear fender with mud flap and tail light, side number plates, airbox, bent exhaust with a banded silencer and
@@ -293,6 +291,7 @@ Game.bike = (function () {
   }
 
   function place(b, x, z, yaw) {
+    b.remoteSlot=0;
     const s = b.s; s.x = x; s.z = z; s.yaw = yaw; s.v = 0; s.steer = 0; s.roll = 0.14; s.susp = 0; s.air = false; s.vy = 0;
     const W = Game.world, fx = Math.sin(yaw), fz = Math.cos(yaw);
     const hF = W.heightAt(x + fx * WB / 2, z + fz * WB / 2), hR = W.heightAt(x - fx * WB / 2, z - fz * WB / 2);
@@ -327,20 +326,21 @@ Game.bike = (function () {
   }
 
   // ---------- mounting ----------
-    function nearest(x, z) {                                                   // nearest bike that is free (not ridden, not reserved by a bot)
+    function nearest(x, z, forBot=false) {                                                   // nearest bike that is free (not ridden, not reserved by a bot)
     let best = null, bd = 1e9;
     for (const b of list) {
-      if (b === riding || b.botRider) continue;
+      if (b === riding || b.botRider || b.remoteSlot || (forBot && b.starter)) continue;
       const d = Math.hypot(b.s.x - x, b.s.z - z); if (d < bd) { bd = d; best = b; }
     }
     return { bike: best, dist: bd };
   }
 
   
-  function tryMount(x, z) {
-    const n = nearest(x, z);
+  function tryMount(x, z, assigned) {
+    const n = assigned ? {bike:assigned,dist:0} : nearest(x, z);
     if (!n.bike || n.dist > 3.6) return false;
     riding = n.bike;
+    Game.ui.bikeMode(true);
     riderParts.legs.forEach((m) => { m.parent = riding.root; m.setEnabled(true); });
     riderParts.arms.forEach((p) => { p.parent = riding.steer; p.setEnabled(true); });
     if (hud) hud.style.display = "block";
@@ -351,6 +351,7 @@ Game.bike = (function () {
     const b = riding;
     if (!b) return { x: 0, y: 0, z: 0, yaw: 0 };
     riding = null;
+    Game.ui.bikeMode(false);
     riderParts.legs.forEach((m) => m.setEnabled(false)); riderParts.arms.forEach((p) => p.setEnabled(false));
     if (hud) hud.style.display = "none";
     b.s.v = 0; b.s.steer = 0; b.s.roll = 0.14;
@@ -389,15 +390,19 @@ Game.bike = (function () {
   function driveBike(b, dt, keys, isPlayer) {
     dt = Math.min(dt, 0.05);
     const s = b.s, W = Game.world;
-    const thr = (keys.KeyW || keys.ArrowUp) ? 1 : 0, brk = (keys.KeyS || keys.ArrowDown) ? 1 : 0, hand = keys.Space ? 1 : 0;
-    const left = (keys.KeyA || keys.ArrowLeft) ? 1 : 0, right = (keys.KeyD || keys.ArrowRight) ? 1 : 0, turbo = (keys.ShiftLeft || keys.ShiftRight) ? 1 : 0;
+    const u = isPlayer ? Game.ui.input : {};
+    const hand = keys.Space || u.rear;
+    const turbo = keys.ShiftLeft || keys.ShiftRight || u.boost;
+    const brk = !hand && (keys.KeyS || keys.ArrowDown || u.brake || (!u.gas && !u.boost && u.moveY < -.36));
+    const thr = hand || brk ? 0 : keys.KeyW || keys.ArrowUp || u.gas || u.boost ? 1 : u.moveY>.22 ? u.moveY : 0;
+    const left = keys.KeyA || keys.ArrowLeft ? 1 : 0, right = keys.KeyD || keys.ArrowRight ? 1 : 0;
     const vmax = turbo ? 42 : 24;
 
     // speed
     let a = 0;
-    if (thr) a += (turbo ? 15 : 9.5) * Math.max(0, 1 - Math.max(0, s.v) / vmax);
+    if (thr) a += thr * (turbo ? 15 : 9.5) * Math.max(0, 1 - Math.max(0, s.v) / vmax);
     if (brk) a += s.v > 0.5 ? -18 : -5;                                    // brake, then reverse slowly
-    if (hand && s.v > 0.5) a -= 8;
+    if (hand) a -= Math.sign(s.v)*Math.min(10, Math.abs(s.v)/Math.max(.001,dt));
     a -= 0.0045 * s.v * Math.abs(s.v) + 0.25 * Math.sign(s.v);              // air drag and rolling resistance
     a -= GRAV * Math.sin(-s.pitch) * 0.45;                                   // uphill slows, downhill speeds up
     if (s.air) a = 0;
@@ -406,7 +411,7 @@ Game.bike = (function () {
 
     // steering: tight at low speed, gentle at high speed; the bike leans into the turn
     const steerMax = Math.min(0.62, Math.atan(WB * 7 / Math.max(s.v * s.v, 1)));   // never turns harder than about 0.7 g of sideways grip
-    s.steer += ((right - left) * steerMax - s.steer) * Math.min(1, dt * 9);
+    s.steer += (clamp(right-left+(u.moveX||0),-1,1) * steerMax - s.steer) * Math.min(1, dt * 9);
     const yawRate = s.v / WB * Math.tan(s.steer) * (hand ? 1.35 : 1);
     s.yaw += yawRate * dt;
     s.roll += (clamp(-Math.atan2(s.v * yawRate, GRAV), -0.8, 0.8) - s.roll) * Math.min(1, dt * 6);
@@ -456,8 +461,8 @@ Game.bike = (function () {
         dustEmitter.position.set(s.x - fx * 0.75, s.y + 0.1, s.z - fz * 0.75);
         dust.direction1.set(-fx * s.v * 0.12 - 0.5, 0.9, -fz * s.v * 0.12 - 0.5); dust.direction2.set(-fx * s.v * 0.12 + 0.5, 1.7, -fz * s.v * 0.12 + 0.5);
       }
-      audioUpdate(thr || turbo, Math.abs(s.v));
-      if (hud) hud.textContent = Math.round(Math.abs(s.v) * 3.6) + " km/h" + (turbo ? "  TURBO" : "") + "     W gas  S brake  A/D steer  Space rear brake  Shift turbo  B get off";
+      audioUpdate(thr, Math.abs(s.v));
+      if (hud) hud.textContent = Math.round(Math.abs(s.v) * 3.6) + " km/h" + (turbo ? "  TURBO" : "") + (Game.ui.touch ? (s.v<0?"  REV":"") : "     W gas  S brake  A/D steer  Space rear brake  Shift turbo  B get off");
     }
   }
 
@@ -485,14 +490,16 @@ Game.bike = (function () {
     return [x0 + 8, z0];
   }
 
-  // which spots get a bike: 2 random spots from each side's 10 (the game's design), plus an optional extra bike at the camp for testing
+  // Keep one slot near each spawn for human riders.
   function layout(rand) {
     const W = Game.world, sp = W.teamASpawn, out = [];
     if (C.bikes.debugBike) { const c0 = freeSpot(sp.x, sp.z, rand); out.push([c0[0], c0[1], Math.atan2(-sp.x, -sp.z)]); }
     for (const side of ["A", "B"]) {
       const pool = W.bikeSpots[side].slice();
       for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-      for (const p of pool.slice(0, C.bikes.perSide)) out.push([p.x, p.z, rand() * 6.283]);
+      const base=W.teamBBase;
+      out.push(side==="A"?[sp.x+6.2,sp.z+5.6,.78]:[base.x-6,base.z-12,Math.PI]);
+      for (const p of pool.slice(1, C.bikes.perSide)) out.push([p.x, p.z, rand() * 6.283]);
     }
     return out;
   }
@@ -516,7 +523,7 @@ Game.bike = (function () {
     collider.ellipsoid = new BABYLON.Vector3(0.6, 0.6, 0.6); collider.ellipsoidOffset = new BABYLON.Vector3(0, 0.75, 0);
 
     const rand = U.rng(C.seed + 313);
-    for (const q of layout(rand)) { const b = buildBike(scene); place(b, q[0], q[1], q[2]); list.push(b); }
+    for (const q of layout(rand)) { const b = buildBike(scene); place(b, q[0], q[1], q[2]); b.starter=(list.length-Number(C.bikes.debugBike))%C.bikes.perSide===0; list.push(b); }
     riderParts = makeRider(scene, list[0]);
 
     hud = document.createElement("div");
@@ -541,6 +548,15 @@ Game.bike = (function () {
 
   function update(dt) { if (!riding) audioStop(); }
     function release(b) { b.botRider = null; b.s.v = 0; b.s.steer = 0; b.s.roll = 0.14; visuals(b); }   // a bot got off
-  return { init, update, drive, botDrive, release, eye, tryMount, dismount, respawn, list, nearest, spawn: (scene, x, z, yaw) => { const b = buildBike(scene); place(b, x, z, yaw); list.push(b); return b; },
+  // Replicate only the pose. Physics stays local to the rider.
+  const fields=["x","y","z","yaw","pitch","roll","steer","spinF","spinR"];
+  const pose=b=>fields.map(k=>Math.round(b.s[k]*1000)/1000);
+  function sync(b,values) {
+    if(!Array.isArray(values)||values.length!==fields.length||!values.every(Number.isFinite))return;
+    if(Math.max(Math.abs(values[0]),Math.abs(values[2]))>750||Math.abs(values[1])>500)return;
+    fields.forEach((k,i)=>b.s[k]=values[i]);
+    visuals(b);
+  }
+  return { pose, sync, init, update, drive, botDrive, release, eye, tryMount, dismount, respawn, list, nearest, spawn: (scene, x, z, yaw) => { const b = buildBike(scene); place(b, x, z, yaw); list.push(b); return b; },
     get riding() { return riding; }, speed: () => (riding ? riding.s.v : 0) };
 })();
