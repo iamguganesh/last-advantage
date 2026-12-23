@@ -1,0 +1,492 @@
+// One airframe and one ammunition ledger per round. Flight uses terrain-relative altitude.
+Game.aircraft = (() => {
+  const V = BABYLON.Vector3,
+    MB = BABYLON.MeshBuilder,
+    clamp = BABYLON.Scalar.Clamp;
+  const air = { position: new V(), flying: false, running: false, speed: 0 };
+  const p = air.position,
+    shots = [],
+    keys = {},
+    mats = {};
+  let scene,
+    root,
+    rotor,
+    tail,
+    model,
+    heading,
+    altitude,
+    pilot,
+    elapsed,
+    trigger,
+    gunCD,
+    missileCD,
+    lockTime,
+    target,
+    hud,
+    button;
+  const jet = () => air.type === "jet";
+  const forward = (yaw) => new V(Math.sin(yaw), 0, Math.cos(yaw));
+  const floor = () => Game.world.heightAt(p.x, p.z);
+  function build() {
+    root = new BABYLON.TransformNode("airframe", scene);
+    rotor = new BABYLON.TransformNode("rotor", scene);
+    rotor.parent = root;
+    tail = new BABYLON.TransformNode("tail hub", scene);
+    tail.parent = root;
+    tail.position.set(0.26, 1.35, -6.78);
+    function part(m, color, x, y, z, rx = 0, parent = root) {
+      m.parent = parent;
+      m.position.set(x, y, z);
+      m.rotation.x = rx;
+      m.material = mats[color];
+      m.metadata = {
+        air: true,
+        onHit: (n) => {
+          if (Game.teams.role === "A") damage(n * 0.17);
+        },
+      };
+      m.isPickable = parent === root;
+    }
+    const box = (c, width, height, depth, x, y, z, rx, parent) =>
+      part(MB.CreateBox("hull", { width, height, depth }, scene), c, x, y, z, rx, parent);
+    // Loft an airfoil or fin between its four corners.
+    function panel(color, points, thickness) {
+      const mesh = new BABYLON.Mesh("panel", scene),
+        data = new BABYLON.VertexData();
+      const positions = [],
+        indices = [],
+        normals = [];
+      for (const f of [-0.5, 0.5])
+        for (const q of points) positions.push(...q.map((v, i) => v + f * thickness[i]));
+      for (const face of [
+        [0, 1, 2, 3],
+        [7, 6, 5, 4],
+        [0, 4, 5, 1],
+        [1, 5, 6, 2],
+        [2, 6, 7, 3],
+        [3, 7, 4, 0],
+      ]) {
+        const [a, b, c, d] = face;
+        indices.push(a, b, c, a, c, d);
+      }
+      BABYLON.VertexData.ComputeNormals(positions, indices, normals);
+      Object.assign(data, { positions, indices, normals });
+      data.applyToMesh(mesh);
+      mesh.convertToFlatShadedMesh();
+      part(mesh, color, 0, 0, 0);
+    }
+    model.build({
+      box,
+      panel,
+      tailBlade: (...args) => box(...args, 0, tail),
+      blade: (...args) => box(...args, 0, rotor),
+      body: (c, diameterX, diameterY, diameterZ, ...a) =>
+        part(MB.CreateSphere("canopy", { diameterX, diameterY, diameterZ, segments: 12 }, scene), c, ...a),
+      tube: (c, diameterTop, diameterBottom, height, ...a) =>
+        part(
+          MB.CreateCylinder("air", { diameterTop, diameterBottom, height, tessellation: 12 }, scene),
+          c,
+          ...a,
+        ),
+    });
+    root.position = p;
+    root.rotation.y = heading;
+    for (const m of root.getChildMeshes()) m.computeWorldMatrix(true);
+  }
+  function reset(kind = Math.random() < 0.5 ? "jet" : "helicopter") {
+    if (air.flying) leave();
+    if (pilot) {
+      pilot.pilot = false;
+      pilot.root.setEnabled(true);
+      pilot = null;
+    }
+    root?.dispose();
+    for (const s of shots) s.mesh.dispose();
+    shots.length = 0;
+    model = Game[kind];
+    Object.assign(air, {
+      type: kind,
+      hp: 150,
+      speed: 0,
+      running: false,
+      rounds: model.rounds,
+      missiles: kind === "jet" ? model.missiles : Game.config.helicopterMissiles,
+    });
+    const base = Game.world.teamBBase;
+    p.set(base.x, base.y + 1.7, base.z);
+    heading = -Math.PI / 2;
+    altitude = elapsed = gunCD = missileCD = lockTime = 0;
+    target = null;
+    trigger = false;
+    build();
+  }
+  function init(s) {
+    scene = s;
+    for (const [name, color] of Object.entries({
+      olive: "#515c42",
+      dark: "#242832",
+      grey: "#77848b",
+      glass: "#26495c",
+      paint: "#dbcfa7",
+      red: "#ca4332",
+      heat: "#ff9642",
+      rocket: "#cdb887",
+    })) {
+      const mat = (mats[name] = new BABYLON.StandardMaterial(name, s));
+      mat.backFaceCulling = false;
+      mat.diffuseColor = BABYLON.Color3.FromHexString(color);
+      mat.specularColor.setAll(name === "glass" ? 0.8 : 0.15);
+      if (name === "heat" || name === "rocket") mat.emissiveColor.set(0.9, 0.3, 0.04);
+    }
+    hud = document.createElement("div");
+    hud.style.cssText =
+      "position:fixed;top:16%;left:50%;transform:translateX(-50%);color:#fff4c7;background:#101811cf;padding:7px 12px;text-align:center;font:bold 12px monospace;pointer-events:none;white-space:pre-line;z-index:8";
+    button = document.createElement("button");
+    button.textContent = "MISSILE";
+    button.style.cssText =
+      "position:fixed;right:12%;top:28%;padding:14px;background:#71351de8;color:white;border:1px solid #ffc57e;z-index:15";
+    button.onclick = () => (trigger = true);
+    hud.hidden = button.hidden = true;
+    document.body.append(hud, button);
+    window.addEventListener("keydown", (e) => {
+      keys[e.code] = true;
+      if (e.code === "KeyR" && !e.repeat && Game.player.active) trigger = true;
+    });
+    window.addEventListener("keyup", (e) => (keys[e.code] = false));
+    window.addEventListener("blur", () => {
+      for (const k in keys) keys[k] = false;
+    });
+    reset();
+  }
+  function available(cam) {
+    return air.hp > 0 && !air.running && Game.teams.role === "B" && V.Distance(cam.position, p) < 12;
+  }
+  function interact(cam) {
+    if (air.flying) {
+      if (altitude > 3 || Math.abs(air.speed) > 9) Game.ui.toast("Slow down and descend before leaving");
+      else leave();
+      return true;
+    }
+    if (!available(cam) || Game.objects.carrying || Game.bike.riding) return false;
+    air.running = air.flying = true;
+    Game.player.face(0);
+    Game.ui.toast(
+      Game.ui.touch
+        ? "Sprint to climb · Aim to descend"
+        : "Space climb · Ctrl descend · R missile · E exit on ground",
+      5,
+    );
+    Game.fparms.detach();
+    cam.cameraDirection.setAll(0);
+    cam.checkCollisions = false;
+    return true;
+  }
+  function leave() {
+    const cam = scene.activeCamera;
+    air.running = air.flying = false;
+    air.speed = 0;
+    for (const m of root.getChildMeshes()) m.visibility = 1;
+    cam.checkCollisions = true;
+    const q = p.add(forward(heading + Math.PI / 2).scale(6));
+    cam.position.set(q.x, Game.world.heightAt(q.x, q.z) + 1.7, q.z);
+    Game.fparms.attach(cam);
+    Game.player.face(heading);
+  }
+  function damage(n) {
+    if (air.hp <= 0 || n <= 0) return;
+    air.hp = Math.max(0, air.hp - n);
+    if (air.hp) return;
+    root.setEnabled(false);
+    air.running = false;
+    if (air.flying) {
+      leave();
+      Game.player.damage(200);
+    }
+    if (pilot) {
+      pilot.pilot = false;
+      pilot.root.setEnabled(true);
+      Game.bots.hit(pilot, 200, p, p);
+      pilot = null;
+    }
+    Game.ui.toast("Aircraft destroyed", 3);
+  }
+  function fly(dt, throttle, turn, lift) {
+    altitude = clamp(altitude + lift * dt * 23, 0, model.ceiling);
+    if (jet() && throttle > 0 && altitude < 12) altitude += dt * 14;
+    const speed =
+      jet() && altitude > 4
+        ? Math.max(38, throttle * model.speed)
+        : Math.max(jet() ? 0 : -15, throttle * model.speed);
+    air.speed += (speed - air.speed) * Math.min(1, dt * 1.8);
+    heading += turn * model.turn * dt;
+    p.addInPlace(forward(heading).scale(air.speed * dt));
+    const limit = Game.config.map.half - 20;
+    if (Math.abs(p.x) > limit || Math.abs(p.z) > limit) {
+      heading = Math.atan2(-p.x, -p.z);
+      p.x = clamp(p.x, -limit, limit);
+      p.z = clamp(p.z, -limit, limit);
+    }
+    p.y = floor() + 1.7 + altitude;
+    root.rotation.y = heading;
+    root.rotation.z += (-turn * (jet() ? 0.58 : 0.21) - root.rotation.z) * dt * 4;
+    root.rotation.x = jet() ? -0.08 * lift : air.speed * 0.003;
+    rotor.rotation.y += dt * 30;
+    tail.rotation.x += dt * 51;
+    if (pilot) {
+      pilot.x = p.x;
+      pilot.y = p.y;
+      pilot.z = p.z;
+    }
+  }
+  function control(dt, cam, yaw, pitch) {
+    const u = Game.ui.input,
+      down = (k) => Number(!!keys[k]);
+    fly(
+      dt,
+      clamp(down("KeyW") - down("KeyS") + u.moveY, -1, 1),
+      clamp(down("KeyD") - down("KeyA") + u.moveX, -1, 1),
+      Number(keys.Space || u.sprint || false) - Number(keys.ControlLeft || keys.KeyC || u.aim || false),
+    );
+    cam.position.copyFrom(p.add(forward(heading).scale(-14)));
+    cam.position.y += 7;
+    cam.rotation.set(pitch, heading + yaw, 0);
+    cam.fov = 1.05;
+    cam.computeWorldMatrix(true);
+    // Keep the crosshair clear when the camera looks through the aircraft.
+    const through = V.Dot(cam.getForwardRay().direction, p.subtract(cam.position).normalize()) > 0.965;
+    for (const m of root.getChildMeshes()) m.visibility = through ? 0.23 : 1;
+  }
+  const solid = (m) =>
+    m.isEnabled() &&
+    m.isVisible &&
+    !m.metadata?.air &&
+    (m.checkCollisions || m.metadata?.walkable || m.name === "terrain" || m.name === "airstrip");
+  function ray(origin, dir, length, team) {
+    return scene.pickWithRay(
+      new BABYLON.Ray(origin, dir, length),
+      (m) =>
+        solid(m) ||
+        (m.isEnabled() && m.isPickable && (team === "A" ? m.metadata?.air : m.metadata?.soldier?.team === "A")),
+    );
+  }
+  function fire(origin, dir, team, lock) {
+    const mesh = MB.CreateCylinder("missile", { diameter: 0.21, height: 1.5, tessellation: 8 }, scene);
+    mesh.material = mats.rocket;
+    mesh.isPickable = false;
+    mesh.position.copyFrom(origin);
+    shots.push({ mesh, dir, team, lock, life: 6 });
+    if (team === "A" && air.flying) {
+      Game.audio.sound("lock");
+      Game.ui.toast("Incoming missile", 2);
+    }
+    Game.audio.sound("shot", origin);
+  }
+  function stepShots(dt) {
+    for (let i = shots.length - 1; i >= 0; i--) {
+      const s = shots[i],
+        q = s.mesh.position;
+      if (s.lock && !s.lock.dead && s.lock.hp > 0) {
+        const dest = s.lock === air ? p : new V(s.lock.x, s.lock.y + 1, s.lock.z);
+        s.dir = V.Lerp(s.dir, dest.subtract(q).normalize(), Math.min(1, dt * 6)).normalize();
+      }
+      const len = dt * 185,
+        hit = ray(q, s.dir, len, s.team);
+      s.mesh.rotation.set(Math.acos(clamp(s.dir.y, -1, 1)), Math.atan2(s.dir.x, s.dir.z), 0);
+      // Swept proximity fuse prevents a fast missile skipping over the fuselage.
+      const closest = q.add(s.dir.scale(clamp(V.Dot(p.subtract(q), s.dir), 0, hit?.hit ? hit.distance : len)));
+      const direct =
+        s.team === "A" && air.hp > 0 && (hit?.pickedMesh?.metadata?.air || V.Distance(closest, p) < 1.8);
+      q.addInPlace(s.dir.scale(len));
+      const playerHit =
+        s.team === "B" && Game.teams.role === "A" && V.Distance(q, scene.activeCamera.position) < 3;
+      if (direct || hit?.hit || playerHit || q.y <= Game.world.heightAt(q.x, q.z)) {
+        if (direct) damage(air.hp);
+        Game.destruction.blast(direct ? closest : hit?.pickedPoint || q, s.team);
+      } else if ((s.life -= dt) > 0) continue;
+      s.mesh.dispose();
+      shots.splice(i, 1);
+    }
+  }
+  function acquire(cam, ground) {
+    const origin = cam.position,
+      dir = cam.getForwardRay().direction;
+    let best = null,
+      score = ground ? 0.975 : 0.987;
+    for (const b of ground ? [air] : Game.bots.list) {
+      if (b.dead || b.hp <= 0 || (!ground && b.team !== "A")) continue;
+      const dest = b === air ? p : new V(b.x, b.y + 1, b.z);
+      const delta = dest.subtract(origin),
+        length = delta.length();
+      if (length > 550) continue;
+      const dot = V.Dot(dir, delta.normalize());
+      if (dot <= score || scene.pickWithRay(new BABYLON.Ray(origin, delta, length), solid, true)?.hit) continue;
+      best = b;
+      score = dot;
+    }
+    return best;
+  }
+  function auto(dt) {
+    if (air.missiles && !pilot && !air.running && Game.teams.role === "A" && elapsed > 12 && air.hp > 0) {
+      pilot = Game.bots.list.find((b) => !b.dead && b.team === "B" && !b.bike && !b.remote);
+      if (pilot) {
+        pilot.pilot = true;
+        pilot.root.setEnabled(false);
+        if (pilot.bikeTarget) pilot.bikeTarget.botRider = null;
+        pilot.bikeTarget = null;
+        air.running = true;
+      }
+    }
+    if (!pilot) return;
+    const enemies = Game.bots.list.filter((b) => b.team === "A" && !b.dead);
+    if (!Game.player.dead) enemies.push(scene.activeCamera.position);
+    const dist = (b) => Math.hypot(b.x - p.x, b.z - p.z);
+    const victim = enemies.sort((a, b) => dist(a) - dist(b))[0];
+    if (!victim) return;
+    const goal = victim;
+    const delta = Math.atan2(goal.x - p.x, goal.z - p.z) - heading;
+    const angle = Math.atan2(Math.sin(delta), Math.cos(delta));
+    fly(
+      dt,
+      jet() ? 0.75 : dist(goal) > 95 ? 0.88 : 0,
+      clamp(angle * 2, -1, 1),
+      air.missiles ? clamp(65 - altitude, -1, 1) : -1,
+    );
+    if (air.rounds && gunCD <= 0 && dist(victim) < 160 && Math.abs(angle) < 0.45 && altitude > 30) {
+      const aim = new V(victim.x, victim.y + (victim.id === undefined ? 0 : 1), victim.z).subtract(p);
+      const length = aim.length();
+      if (!scene.pickWithRay(new BABYLON.Ray(p, aim.normalize(), length), solid, true)?.hit) {
+        air.rounds--;
+        Game.audio.sound("shot", p);
+        if (Math.random() < 0.22) {
+          if (victim.id === undefined) Game.player.damage(9);
+          else Game.bots.hit(victim, 9, p, p);
+        }
+      }
+      gunCD = 0.25;
+    }
+    if (air.missiles && missileCD <= 0 && dist(victim) < 260 && Math.abs(angle) < 0.65 && altitude > 40) {
+      const dest = new V(victim.x, victim.y, victim.z);
+      fire(p, dest.subtract(p).normalize(), "B", null);
+      air.missiles--;
+      missileCD = 10;
+      Game.audio.sound("lock");
+    }
+    if (!air.missiles) {
+      // Return the pilot to the battle after the last attack pass.
+      altitude = Math.max(0, altitude - 45 * dt);
+      if (altitude < 2) {
+        pilot.pilot = false;
+        pilot.root.setEnabled(true);
+        pilot.y = floor();
+        pilot = null;
+        air.running = false;
+        air.speed = 0;
+        p.y = floor() + 1.7;
+      }
+    }
+  }
+  function update(dt) {
+    dt = Math.min(0.06, dt);
+    hud.hidden = button.hidden = true;
+    if (!Game.player.active) return;
+    if (Game.network.guest) {
+      if (air.running) {
+        rotor.rotation.y += dt * 30;
+        tail.rotation.x += dt * 51;
+      }
+    } else {
+      elapsed += dt;
+      gunCD -= dt;
+      missileCD -= dt;
+      auto(dt);
+      stepShots(dt);
+    }
+    const cam = scene.activeCamera,
+      ground = !air.flying;
+    const ready = Game.resources.heavy && !Game.objects.carrying && !Game.network.holding && !Game.bike.riding;
+    if (Game.player.dead || (ground && !ready)) {
+      if (!Game.network.guest && available(cam)) Game.ui.prompt("E / USE · Pilot " + air.type);
+      trigger = false;
+      target = null;
+      lockTime = 0;
+      return;
+    }
+    const next = acquire(cam, ground);
+    if (next !== target) {
+      target = next;
+      lockTime = 0;
+    }
+    if (target && lockTime < 0.65 && (lockTime += dt) >= 0.65) Game.audio.sound("lock");
+    const locked = target && lockTime >= 0.65;
+    if (trigger && Game.network.guest) {
+      Game.network.launch(!!locked);
+      trigger = false;
+    }
+    if (trigger || (!ground && Game.player.wantsFire() && gunCD <= 0 && air.rounds)) {
+      const aim = cam.getForwardRay(750);
+      const hit = ray(cam.position, aim.direction, 750, ground ? "A" : "B");
+      const origin = ground ? cam.position : p;
+      const dest = hit?.pickedPoint || cam.position.add(aim.direction.scale(750));
+      const dir = dest.subtract(origin).normalize();
+      if (trigger && missileCD <= 0 && (ground || air.missiles > 0)) {
+        if (ground) Game.resources.spend();
+        else air.missiles--;
+        fire(origin, dir, ground ? "A" : "B", locked ? target : null);
+        missileCD = 1.2;
+      }
+      trigger = false;
+      if (!ground && Game.player.wantsFire() && gunCD <= 0 && air.rounds) {
+        gunCD = 0.095;
+        air.rounds--;
+        const impact = ray(p, dir, 750, "B");
+        const b = impact?.pickedMesh?.metadata?.soldier;
+        if (b) Game.bots.hit(b, 35, impact.pickedPoint, p);
+        Game.audio.sound("shot", p);
+      }
+    }
+    hud.hidden = false;
+    button.hidden = !Game.ui.touch;
+    hud.textContent =
+      (ground
+        ? "LAUNCHER · 1"
+        : air.type.toUpperCase() +
+          "  " +
+          Math.ceil(air.hp) +
+          " HP  " +
+          Math.round(altitude) +
+          " m  GUN " +
+          air.rounds +
+          "  MSL " +
+          air.missiles) +
+      "\n" +
+      (locked ? "LOCKED" : target ? "TRACKING" : "FREE AIM") +
+      " · " +
+      (Game.ui.touch ? "MISSILE" : "R to launch");
+  }
+  function snapshot() {
+    return [
+      air.type,
+      ...p.asArray(),
+      ...root.rotation.asArray(),
+      air.hp,
+      air.running,
+      air.speed,
+      shots.map((s) => [...s.mesh.position.asArray(), ...s.dir.asArray()]),
+    ];
+  }
+  function sync([kind, x, y, z, rx, ry, rz, hp, running, speed, projectiles]) {
+    if (air.type !== kind) reset(kind);
+    p.set(x, y, z);
+    root.rotation.set(rx, ry, rz);
+    Object.assign(air, { hp, running, speed });
+    root.setEnabled(hp > 0);
+    while (shots.length > projectiles.length) shots.pop().mesh.dispose();
+    projectiles.forEach(([x, y, z, dx, dy, dz], i) => {
+      if (!shots[i]) fire(new V(x, y, z), new V(dx, dy, dz), "B", null);
+      const m = shots[i].mesh;
+      m.position.set(x, y, z);
+      m.rotation.set(Math.acos(clamp(dy, -1, 1)), Math.atan2(dx, dz), 0);
+    });
+  }
+  return Object.assign(air, { snapshot, sync, init, reset, update, interact, control, damage, fire, leave });
+})();

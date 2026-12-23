@@ -1,5 +1,6 @@
 /* config.js — every number you may want to tweak lives here. */
 window.Game = {};
+Game.room = new URLSearchParams(window.location?.search || "").get("room");
 
 // phones/tablets get lighter settings automatically
 Game.device = {
@@ -69,3 +70,9 @@ Game.config = {
   // null = use the built-in placeholder shape.
   models: { cactus: null, shrub: null, deadTree: null, rock: null, tree: "tree_small_02_low.glb" }
 };
+
+// Use the same collision layout across every participant.
+if (Game.room) {
+  Game.config.quality.buildingScale=.8;
+  Game.config.map.resolution=150;
+}

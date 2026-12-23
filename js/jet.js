@@ -1,9 +1,56 @@
-/* jet.js — Team B jet
-   WILL CONTAIN:
-   - fast flyover attack passes, limited missiles, detects and attacks players
-   - only one heavy vehicle per match: either jet or helicopter
-   STATUS: not written yet (empty on purpose). */
 Game.jet = {
-  init(scene) {},
-  update(dt) {}
+  speed: 106,
+  turn: 0.84,
+  ceiling: 240,
+  rounds: 90,
+  missiles: 2,
+  build({ body, box, tube, panel }) {
+    body("grey", 2.1, 1.84, 12, 0, 0.2, 0);
+    body("glass", 1.46, 1.24, 3.8, 0, 0.83, 2.2);
+    tube("grey", 0.06, 1.43, 3.5, 0, 0.22, 5.36, Math.PI / 2);
+    for (const s of [-1, 1]) {
+      panel(
+        "grey",
+        [
+          [s * 0.55, 0.02, 2.7],
+          [s * 5.8, 0.1, -2.3],
+          [s * 5.8, 0.1, -3.36],
+          [s * 0.55, 0.02, -2.8],
+        ],
+        [0, 0.16, 0],
+      );
+      tube("dark", 0.09, 0.11, 1.7, s * 5.74, 0.11, -2.74, Math.PI / 2);
+      box("red", 0.13, 0.09, 0.22, s * 5.75, 0.14, -2.05);
+      box("dark", 0.38, 0.68, 2.8, s * 0.98, -0.12, -0.26);
+      panel(
+        "grey",
+        [
+          [s * 0.45, 0.12, -3.8],
+          [s * 3.15, 0.2, -5.22],
+          [s * 3.12, 0.2, -5.95],
+          [s * 0.45, 0.12, -5.54],
+        ],
+        [0, 0.13, 0],
+      );
+      panel(
+        "grey",
+        [
+          [s * 0.8, 0.34, -3.12],
+          [s * 1.15, 2.38, -4.76],
+          [s * 1.15, 2.41, -5.65],
+          [s * 0.8, 0.34, -5.35],
+        ],
+        [0.13, 0, 0],
+      );
+      box("paint", 0.16, 0.16, 0.94, s * 1.14, 2.24, -5.16);
+      if (s === 1) body("dark", 1.49, 1.29, 0.115, 0, 0.83, 2.3);
+      if (s === 1) tube("dark", 0.18, 0.18, 1.04, 0, -0.74, 3.25);
+      tube("dark", 0.94, 1.12, 3.3, s * 0.65, 0.08, -4.58, Math.PI / 2);
+      tube("heat", 0.75, 0.75, 0.2, s * 0.65, 0.08, -6.24, Math.PI / 2);
+      tube("olive", 0.29, 0.31, 2.85, s * 3.4, -0.24, -1.53, Math.PI / 2);
+      box("dark", 0.25, 0.86, 0.42, s * 0.87, -0.82, -0.92);
+      body("dark", 0.27, 0.62, 0.62, s * 0.87, -1.15, -0.92);
+    }
+    body("dark", 0.24, 0.6, 0.6, 0, -1.15, 3.3);
+  },
 };

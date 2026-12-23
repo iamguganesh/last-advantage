@@ -29,7 +29,7 @@ Game.player = (function () {
     hint = document.createElement("div");
     hint.style.cssText = "position:fixed;bottom:14px;left:50%;transform:translateX(-50%);color:#fff;background:rgba(0,0,0,.55);" +
                          "padding:6px 12px;border-radius:6px;font:13px sans-serif;display:none;pointer-events:none;white-space:nowrap";
-    hint.textContent = "Click = capture mouse   WASD move   Shift sprint   Space jump   C sit   LMB fire   RMB aim   E use   F rifle   B bike   P = map";
+    hint.textContent = "Click = capture mouse   WASD move   Shift sprint   Space jump   C sit   LMB fire   RMB aim   E use   F rifle   B bike   M map   R missile";
     document.body.appendChild(hint);
 
     window.addEventListener("keydown", (e) => {
@@ -69,7 +69,7 @@ Game.player = (function () {
   }
 
   function toggleBike() {                                              // get on / off a dirt bike
-    if (Game.objects.carrying) return;
+    if (Game.network.guest || Game.objects.carrying || Game.aircraft.flying) return;
     if (!active || !Game.bike) return;
     if (Game.bike.riding) {
       const d = Game.bike.dismount();
@@ -95,7 +95,8 @@ Game.player = (function () {
 
   function interact() {                                                // E / USE button: guns, ammo boxes, movable objects
     if (!active || dead) return false;
-    for (const m of ["objects", "weapons", "resources"]) if (Game[m] && Game[m].interact && Game[m].interact(cam)) return true;
+    if(Game.network.guest){Game.network.use();return true;}
+    for (const m of ["aircraft","objects", "weapons", "resources"]) if (Game[m] && Game[m].interact && Game[m].interact(cam)) return true;
     if (Game.ui) Game.ui.toast("Nothing here to use", 1.2);
     return false;
   }
@@ -154,7 +155,7 @@ Game.player = (function () {
   }
 
   function exit() {
-    if (!active) return;
+    if (!active || Game.aircraft.flying || Game.room) return;
     if (Game.bike && Game.bike.riding) { const d = Game.bike.dismount(); cam.position.set(d.x, d.y + EYE, d.z); Game.fparms.attach(cam); }
     cam.fov = 1.0; eye = EYE; crouchTog = false; mouseFire = false; mouseAim = false; kickP = 0; kickY = 0;
     const u = U(); u.fire = false; u.aim = false; u.sprint = false; u.moveX = 0; u.moveY = 0; u.lookX = 0; u.lookY = 0;
@@ -189,6 +190,12 @@ Game.player = (function () {
     }
     kickP *= Math.exp(-9 * dt); kickY *= Math.exp(-9 * dt);            // recoil settles back
 
+    if (Game.aircraft.flying) {
+      jumpReq=false;
+      Game.aircraft.control(dt,cam,yaw,pitch);
+      state.sprint=state.moving=state.crouch=false;
+      return;
+    }
     if (riding) {                                                      // ON THE BIKE: the bike drives, the camera sits on the rider's head
       Game.bike.drive(dt, keys);
       yaw = Math.max(-2.2, Math.min(2.2, yaw));
@@ -236,7 +243,7 @@ Game.player = (function () {
     let groundY = W.heightAt(p.x + dx, p.z + dz) + eye;
     // floors, stairs and roofs of buildings: cast a ray down from the eye and stand on whatever is there
     const ray = new BABYLON.Ray(new BABYLON.Vector3(p.x + dx, p.y, p.z + dz), new BABYLON.Vector3(0, -1, 0), eye + 1.5);
-    const hit = scene.pickWithRay(ray, (m) => !!(m.metadata && m.metadata.walkable));
+    const hit = scene.pickWithRay(ray, (m) => m.isEnabled() && !!(m.metadata && m.metadata.walkable));
     if (hit && hit.hit && hit.pickedPoint) groundY = Math.max(groundY, hit.pickedPoint.y + eye);
     if (jumpReq && onGround) { vy = JUMP; onGround = false; crouchTog = false; }
     jumpReq = false;
@@ -251,7 +258,12 @@ Game.player = (function () {
     Game.player.state.dYaw *= 0.5; Game.player.state.dPitch *= 0.5;   // arm lag fades out
   }
   return {
-    init, update, toggle, enter, exit, state, jump, damage, respawn, toggleCrouch, toggleBike, interact, addRecoil, wantsFire,
+    sync(hp){
+      if(hp<health)Game.ui.damageFlash();
+      if(hp<=0 && !dead)Game.ui.banner("YOU WERE ELIMINATED",3);
+      dead=hp<=0;health=Math.max(0,hp);Game.ui.setHealth(health);
+    },
+    init, update, toggle, enter, exit, face(y){yaw=y;pitch=.22;}, state, jump, damage, respawn, toggleCrouch, toggleBike, interact, addRecoil, wantsFire,
     get active() { return active; }, get dead() { return dead; }, get health() { return health; }
   };
 })();

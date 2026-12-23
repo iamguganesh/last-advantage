@@ -150,7 +150,7 @@ Game.props = (function () {
 
   // ---------- infrastructure: power lines along the main roads, water towers, wells ----------
   function infrastructure(scene, rand, done) {
-    const W = Game.world, R = Game.roads, S = Game.settlements, mobile = Game.device && Game.device.mobile;
+    const W = Game.world, R = Game.roads, S = Game.settlements, mobile = Game.room || Game.device.mobile;
     const WOOD = [0.38, 0.30, 0.22], INS = [0.55, 0.60, 0.62], WIRE = [0.05, 0.05, 0.06], STEEL = [0.30, 0.30, 0.31], TANK = [0.46, 0.32, 0.24], STONE = [0.62, 0.55, 0.45];
     const wc = kit.makeCtx(0, 0, 0, 5, { gy: 0, dirtY0: 1e6 });                         // world-space ctx for wires (no dirt gradient)
     const chunks = {}, CH = 300;

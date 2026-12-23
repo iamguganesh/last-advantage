@@ -150,10 +150,10 @@ Game.ui = (function () {
 
   function briefing() {
     const team = Game.teams.role;
-    document.getElementById("side").textContent = "TEAM " + team + "  /  20 VS 5  /  LOCAL";
+    document.getElementById("side").textContent = "TEAM " + team + "  /  20 VS 5  /  " + (Game.room?"ROOM "+Game.room:"LOCAL");
     document.getElementById("orders").textContent = (team === "A"
-      ? "Five rifles for twenty people. Claim one at camp or reach the depot at R. Eliminate Team B."
-      : "Defend the base and eliminate Team A. Conserve your ammunition.") +
+      ? "Five rifles for twenty people. Claim one at camp or reach R for supplies and a single-shot launcher. Eliminate Team B."
+      : "Eliminate Team A. Use the aircraft at the runway or defend on foot.") +
       (touch ? " Tap USE to interact." : " Press E to interact and M for the map.");
   }
 
@@ -194,6 +194,11 @@ Game.ui = (function () {
     }
     if (num !== lastAmmo) { ammoNum.textContent = num; lastAmmo = num; }
     if (sub !== lastSub) { ammoSub.textContent = sub; lastSub = sub; }
+    if(Game.aircraft.flying) {
+      ammoNum.textContent=String(Game.aircraft.rounds);
+      ammoSub.textContent="AIRCRAFT CANNON";
+      lastAmmo=lastSub="";
+    }
     ammoNum.style.color = (W && W.has && W.ammo <= 5) ? "#f66" : "#fff";
 
     const target = W ? W.spread : 8;
@@ -207,5 +212,5 @@ Game.ui = (function () {
     dmgT = Math.max(0, dmgT - dt); dmgEl.style.opacity = (dmgT / 0.4).toFixed(2);
   }
 
-  return { init, update, input, touch, toast, prompt, banner, damageFlash, setHealth, setTeamInfo, hitMarker };
+  return { briefing, init, update, input, touch, toast, prompt, banner, damageFlash, setHealth, setTeamInfo, hitMarker };
 })();

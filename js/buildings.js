@@ -241,6 +241,7 @@ Game.buildings = (function () {
       const mesh = new BABYLON.Mesh((o.name || "b") + "_" + key, scene);
       vd.applyToMesh(mesh);
       mesh.material = g.mat;
+      if (g.parts) mesh.sections = g.parts;
       mesh.checkCollisions = o.collide !== false && key !== "slab";            // walls, furniture, vehicles block you; floors and roofs are walked ON (player.js ray test)
       mesh.metadata = { castShadow: o.shadow !== false, destructible: !!o.destructible, walkable: key === "slab" };
       if (o.freeze !== false) mesh.freezeWorldMatrix();                       // static things are frozen (cheaper); moving parts pass freeze: false
@@ -563,7 +564,14 @@ Game.buildings = (function () {
       const gk = p.key === "walls" ? "walls" : p.key === "slab" ? "slab" : "props";
       const g = groups[gk] || (groups[gk] = newGroup(mats[gk]));
       p.color = p.key === "trim" ? faded : COL[p.key];
+      const start = g.idx.length, vertex = g.pos.length;
       if (p.kind === "cyl") addCyl(g, c, p); else addBox(g, c, p);
+      const lo = new BABYLON.Vector3(Infinity,Infinity,Infinity), hi = lo.scale(-1);
+      for (let i=vertex;i<g.pos.length;i+=3) {
+        lo.minimizeInPlaceFromFloats(g.pos[i],g.pos[i+1],g.pos[i+2]);
+        hi.maximizeInPlaceFromFloats(g.pos[i],g.pos[i+1],g.pos[i+2]);
+      }
+      (g.parts ||= []).push({start,end:g.idx.length,lo,hi});
     }
     const dg = groups.props || (groups.props = newGroup(M.props));      // sand piled against the walls
     // the front mound sits BESIDE the doorway, never in front of it

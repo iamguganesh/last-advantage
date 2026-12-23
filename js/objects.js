@@ -43,6 +43,7 @@ Game.objects = (() => {
   function reset() {
     held = null;
     for(const {box,home} of crates) {
+      box.setEnabled(true);
       box.position.copyFrom(home);
       box.checkCollisions = box.isPickable = true;
       box.rotation.y = 0;
@@ -50,7 +51,7 @@ Game.objects = (() => {
     }
   }
   function nearby(cam) {
-    return crates.find(({box})=>BABYLON.Vector3.Distance(cam.position,box.position)<2.6);
+    return crates.find(({box})=>box.checkCollisions && box.isEnabled() && BABYLON.Vector3.Distance(cam.position,box.position)<2.6);
   }
   function carry(cam) {
     const yaw=cam.rotation.y, x=cam.position.x+1.7*Math.sin(yaw), z=cam.position.z+1.7*Math.cos(yaw);
@@ -60,20 +61,20 @@ Game.objects = (() => {
     held.computeWorldMatrix(true);
     return ground;
   }
-  function interact(cam) {
-    if (Game.bike.riding) return false;
+  function interact(cam,remote=false) {
+    if (!remote && Game.bike.riding) return false;
     if (held) {
       const floor = carry(cam);
       held.position.y = floor+.64;
       held.computeWorldMatrix(true);
       if (Math.abs(floor-cam.position.y)>3 || Game.world.slopeAt(held.position.x,held.position.z)>.45 ||
           Game.scene.meshes.some(m=>m.checkCollisions && m.isEnabled() && held.intersectsMesh(m,true))) {
-        Game.ui.toast("Move to clear, level ground");
+        if(!remote) Game.ui.toast("Move to clear, level ground");
         return true;
       }
       held.checkCollisions = held.isPickable = true;
       held = null;
-      Game.ui.prompt(null);
+      if(!remote) Game.ui.prompt(null);
       return true;
     }
     const item = nearby(cam);
@@ -84,6 +85,11 @@ Game.objects = (() => {
     return true;
   }
   function update() {
+    if (Game.network.guest) {
+      if(Game.player.active && (Game.network.holding || nearby(Game.scene.activeCamera)))
+        Game.ui.prompt(Game.network.holding?"E / USE · Place crate":"E / USE · Carry crate");
+      return;
+    }
     if (held && (!Game.player.active || Game.player.dead)) {
       held.position.y = Game.world.heightAt(held.position.x,held.position.z)+.64;
       held.checkCollisions = held.isPickable = true;
@@ -94,5 +100,20 @@ Game.objects = (() => {
     if (held) carry(cam);
     if (held || nearby(cam)) Game.ui.prompt((Game.ui.touch?"USE":"E")+(held?" · Place crate":" · Carry crate"));
   }
-  return {init,reset,interact,update,get carrying(){return !!held}};
+  // Use the same placement and collision rules for each connected carrier.
+  function remote(b,pos,use) {
+    const local=held;
+    held=b.crate;
+    try {
+      const cam={position:pos,rotation:{y:b.yaw}};
+      if(!pos && held) {
+        held.position.y=Game.world.heightAt(held.position.x,held.position.z)+.64;
+        held.checkCollisions=held.isPickable=true;
+        held=null;
+      } else if(use) return interact(cam,true);
+      else if(held)carry(cam);
+      return false;
+    } finally {b.crate=held;held=local;}
+  }
+  return {remote,crates,init,reset,interact,update,get carrying(){return !!held}};
 })();

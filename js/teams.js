@@ -4,7 +4,7 @@
    Team A wins when every Team B player is eliminated. Team B wins when every Team A player is eliminated.
    A few seconds after a win, a new round starts automatically (new random role, fresh bots, guns put back).
    Game.teams.eliminate("A" | "B") is called when someone dies.
-   STILL TO COME: Team B heavy vehicle choice (jet or helicopter). */
+   The shared room host takes Team B and operates the aircraft. */
 Game.teams = (function () {
   const CHANCE_B = 0.5;                       // chance that you are on the small Team B (0.5 = half of the rounds)
   const alive = { A: 20, B: 5 };
@@ -12,7 +12,7 @@ Game.teams = (function () {
   let over = false, restartT = 0, lastA = -1, lastB = -1;
 
   function pickRole() {
-    api.role = Math.random() < CHANCE_B ? "B" : "A";
+    api.role = (Game.room || Math.random() < CHANCE_B) ? "B" : "A";
     console.log("[Last Advantage] you are on Team " + api.role + (api.role === "A" ? " (20 players)" : " (5 players)"));
   }
 
@@ -38,6 +38,10 @@ Game.teams = (function () {
     const c = Game.config;
     alive.A = c.teamA.players; alive.B = c.teamB.players; over = false;
     pickRole();
+    Game.network.restart();
+    Game.aircraft.reset();
+    Game.destruction.reset();
+    if(Game.bike.riding)Game.bike.dismount();
     if (Game.bots) Game.bots.respawnAll();
     Game.resources.reset();
     Game.objects.reset();
@@ -46,6 +50,7 @@ Game.teams = (function () {
   }
 
   function update(dt) {
+    if(Game.network.guest)return;
     if (over) { restartT -= dt; if (restartT <= 0) restart(); }
     if ((alive.A !== lastA || alive.B !== lastB) && Game.ui) { lastA = alive.A; lastB = alive.B; Game.ui.setTeamInfo(alive.A, alive.B); }
   }

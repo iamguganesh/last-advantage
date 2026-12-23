@@ -166,6 +166,7 @@ Game.weapons = (function () {
 
   function fire() {
     const cam = scene.activeCamera, P = Game.player;
+    Game.audio.sound("shot",cam.position);
     ammo--; cd = RATE;
     const aim = P.state.aiming, mv = P.state.moving, cr = P.state.crouch;
     const sp = (mv ? 0.03 : 0.008) * (aim ? 0.4 : 1) * (cr ? 0.7 : 1);
@@ -195,7 +196,9 @@ Game.weapons = (function () {
     if (flashT > 0) { flashT -= dt; if (flashT <= 0) flash.setEnabled(false); }
     const P = Game.player;
     if (!P || !P.active) return;
+    if(Game.aircraft.flying)return;
     scanPickups();
+    if(Game.network.guest)return;
     if (!has && Game.fparms.isArmed()) Game.fparms.setArmed(false);     // no gun = nothing in your hands
     bloom = Math.max(0, bloom - dt * 2.5);
     let tgt = 8 + (P.state.moving ? 10 : 0) + bloom * 14;
@@ -218,5 +221,5 @@ Game.weapons = (function () {
     else { cd = 0.3; if (Game.ui) Game.ui.toast("Out of ammo - find an ammo box", 1.5); }
   }
 
-  return { init, update, giveGun, addAmmo, status, interact, claimGun, spawnGuns, reset, guns, get has() { return has; } };
+  return { sync(own,n){if(own!==has)Game.fparms.setArmed(own);has=own;ammo=n;},init, update, giveGun, addAmmo, status, interact, claimGun, spawnGuns, reset, guns, get has() { return has; } };
 })();

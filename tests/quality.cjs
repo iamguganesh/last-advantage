@@ -7,7 +7,7 @@ for (const [memory,cores,userAgent,tier] of [[2,8,"","low"],[8,8,"Android","medi
   const context = vm.createContext({
     navigator:{deviceMemory:memory,hardwareConcurrency:cores,userAgent},
     document:{hidden:false,getElementById(){}},addEventListener(){},
-    performance,console,
+    performance,console,URLSearchParams,
     BABYLON:{
       Engine:class {
         setHardwareScalingLevel(n){scale=n}

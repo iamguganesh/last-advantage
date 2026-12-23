@@ -204,7 +204,7 @@ Game.bots = (function () {
     const add = (k, parent, isHead) => {
       const m = tmpl[k].clone("bot" + k + i, parent);
       m.setEnabled(true); m.isVisible = true; m.isPickable = true;
-      m.metadata = { bot: true, onHit: (dmg, pt) => hit(b, dmg * (isHead ? 2 : 1), pt) };
+      m.metadata = { bot: true, soldier:b, onHit: (dmg, pt) => hit(b, dmg * (isHead ? 2 : 1), pt) };
       b.meshes.push(m); return m;
     };
     const uni = add("uni", root); add("gear", root); b.head = add("head", root, true);
@@ -274,10 +274,10 @@ Game.bots = (function () {
 
     function findTarget(b) {                                                // nearest enemy (bot or you) that this bot can see
     const P = Game.player, list = [];
-    if (P && P.active && !P.dead && Game.teams && Game.teams.role !== b.team) {
+    if (P && P.active && !P.dead && !Game.aircraft.flying && Game.teams && Game.teams.role !== b.team) {
       const c = scene.activeCamera.position; list.push({ player: true, x: c.x, y: c.y, z: c.z });
     }
-    for (const o of bots) if (!o.dead && o.team !== b.team) list.push({ bot: o, x: o.x, y: o.y + 1.4 - .42*o.cr - .93*o.pr, z: o.z });
+    for (const o of bots) if (!o.dead && !o.pilot && o.team !== b.team) list.push({ bot: o, x: o.x, y: o.y + 1.4 - .42*o.cr - .93*o.pr, z: o.z });
     // Check nearby threats first. Keep focus across small changes in distance.
     let best = null, score = Infinity, contacts = 0;
     for (const t of list) t.d = Math.hypot(t.x-b.x,t.z-b.z);
@@ -422,6 +422,7 @@ Game.bots = (function () {
     let ex = tp.x, ey = tp.y - (isP ? 0.5 : 0.1), ez = tp.z;
     if (!clearLine(b.x,my,b.z,mx,my,mz) || !clearLine(mx,my,mz,ex,ey,ez)) return;
     if (!hitIt) { const s = 1.5 + rand() * 2.5; ex += (rand() - 0.5) * 2 * s; ey += (rand() - 0.3) * s; ez += (rand() - 0.5) * 2 * s; }
+    Game.audio.sound("shot",new BABYLON.Vector3(mx,my,mz));
     b.ammo--;
     tracer(mx, my, mz, ex, ey, ez);
     noise({ x: b.x, z: b.z }, 90, b.team);                                // bots hear each other's shots
@@ -584,6 +585,12 @@ Game.bots = (function () {
     }
     if (!dest) {
       dest = Game.resources.site;
+      // In solo rounds against a human pilot, one scavenger collects the launcher.
+      if(!Game.room && Game.teams.role==="B" && b.team==="A" && Game.resources.available) {
+        dest={x:dest.x-3.8,z:dest.z};
+        if(Game.resources.reserve(new BABYLON.Vector3(b.x,b.y+1,b.z))) b.heavy=true;
+        else { move(b,dest.x-b.x,dest.z-b.z,RUN,dt); return; }
+      }
       if (Game.resources.take(b)) {
         b.ammo = Game.config.teamA.gunRounds;
         b.hasGun = true;
@@ -600,14 +607,28 @@ Game.bots = (function () {
   }
 
   function update(dt) {
-    if (!Game.player.active) return;
+    if (Game.network.guest || !Game.player.active) return;
     dt = Math.min(dt, 0.05);
     if (Game.teams && Game.teams.role !== spawnedRole) { respawnAll(); return; }   // role changed: rebuild both teams
     for (const t of tracers) if (t.t > 0) { t.t -= dt; if (t.t <= 0) t.mesh.setEnabled(false); }
     for (const b of bots) {
+      if (b.pilot || b.remote) continue;
       if (b.dead) {                                                       // fall over backwards and stay there
         if (b.deadT < 1) { b.deadT = Math.min(1, b.deadT + dt * 2.5); b.root.rotation.x = -b.deadT * 1.45; b.root.scaling.y = 1; }
         continue;
+      }
+      if(b.heavy && Game.aircraft.running && !b.bike) {
+        const origin=new BABYLON.Vector3(b.x,b.y+1.5,b.z), delta=Game.aircraft.position.subtract(origin);
+        b.checkAir=(b.checkAir||0)-dt;
+        if(delta.length()<430 && b.checkAir<=0) {
+          b.checkAir=.25;
+          const q=Game.aircraft.position;
+          if(clearLine(origin.x,origin.y,origin.z,q.x,q.y,q.z)) {
+            if(!b.track) {Game.audio.sound("lock");Game.ui.toast("Missile lock warning",2);}
+            b.track=(b.track||0)+.25;
+            if(b.track>=1.5) {Game.aircraft.fire(origin,delta.normalize(),"A",Game.aircraft);b.heavy=false;}
+          } else b.track=0;
+        }
       }
       b.moving = false; b.alert = Math.max(0, b.alert - dt);
       if (b.brave === undefined) b.brave = rand();
@@ -735,5 +756,5 @@ Game.bots = (function () {
   }
 
   }
-  return { init, update, noise, respawnAll, list: bots };
+  return { makeBot, animate, leaveBike, init, update, hit, noise, respawnAll, list: bots };
 })();

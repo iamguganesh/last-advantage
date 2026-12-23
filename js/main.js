@@ -13,7 +13,7 @@
   console.log("[Last Advantage] map built in " + Math.round(performance.now() - t0) + " ms");
 
   const modules = ["viewer", "zoneTeamA", "settlements", "rocks", "props", "player", "fparms", "bike", "teams", "weapons", "objects", "resources",
-  "helicopter", "jet", "destruction", "bots", "effects", "audio", "ui", "loader", "scatter", "grass", "shadows", "network", "minimap"];
+  "aircraft", "destruction", "bots", "effects", "audio", "ui", "loader", "scatter", "grass", "shadows", "network", "minimap"];
   for (const name of modules) if (Game[name] && Game[name].init) Game[name].init(scene);
 
   // Allow slow frames to lower resolution quickly, recover only after sustained headroom.
