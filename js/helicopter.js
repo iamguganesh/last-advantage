@@ -22,7 +22,21 @@ Game.helicopter = {
     blade("dark", 12, 0.065, 0.22, 0, 2, 0);
     blade("dark", 0.22, 0.065, 12, 0, 2, 0);
     for (const s of [-1, 1]) {
-      box("glass", 0.08, 0.58, 0.85, s * 1.22, 0.51, -0.18);
+      // Cockpit sill, door seams, powerplant intakes and skid steps.
+      box("olive",.09,1.24,1.35,s*1.19,.19,-.25);
+      box("dark",.052,.74,1.04,s*1.235,.5,-.17);
+      box("paint",.045,.054,.42,s*1.246,-.24,-.11);
+      for(let j=0;j<6;j++)box("dark",.052,.12,.035,s*1.18,.39,-.97-.069*j,-.21);
+      tube("olive",.578,.578,.23,s*.68,1.02,.59,Math.PI/2);
+      tube("dark",.434,.434,.05,s*.68,1.02,.702,Math.PI/2);
+      for(const z of [-1,1])box("dark",.42,.06,.25,s*1.24,-.98,z);
+      for(let j=0;j<6;j++){
+        const angle=j*Math.PI/3;
+        tube("grey",.087,.087,.045,s*1.7+.165*Math.sin(angle),-.22+.165*Math.cos(angle),.755,Math.PI/2);
+      }
+      blade("paint",.32,.071,.224,s*5.8,2,0);
+      blade("paint",.224,.071,.32,0,2,s*5.8);
+      box("glass", 0.08, 0.58, 0.85, s * 1.24, 0.51, -0.18);
       box("dark", 0.06, 0.12, 0.49, s * 1.28, 0.04, -0.23);
       box("red", 0.15, 0.1, 0.21, s * 2.02, 0.04, -0.2);
       for (const z of [-0.7, -0.52, -0.34]) box("dark", 0.07, 0.12, 0.08, s * 1.22, 0.09, z);
@@ -32,6 +46,9 @@ Game.helicopter = {
       box("olive", 1.4, 0.16, 1, s * 1.35, 0, -0.25);
       tube("dark", 0.54, 0.54, 1.7, s * 1.7, -0.22, -0.1, Math.PI / 2);
     }
+    tube("olive",.6,.8,.29,0,1.45,-.07);
+    tube("dark",.49,.49,.17,0,2,0);
+    tube("dark",.046,.046,1.07,0,1.36,-3.98,-.36);
     tube("dark", 0.12, 0.15, 1.6, 0, -0.56, 2.18, Math.PI / 2);
   },
 };

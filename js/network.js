@@ -70,6 +70,7 @@ Game.network = (() => {
     if (b) {
       Game.objects.remote(b, null);
       b.remote = false;
+      b.seated=false;
       b.state = b.dead ? "dead" : "patrol";
       b.wp = null;
     }
@@ -102,7 +103,8 @@ Game.network = (() => {
     b.pr = 0;
     b.moving = !!data.moving;
     b.spd = b.moving ? 4 : 0;
-    b.state = data.fire ? "combat" : "patrol";
+    b.seated=Game.bike.list.some(m=>m.remoteSlot===id);
+    b.state = data.fire || data.aim ? "combat" : "patrol";
     b.root.position.set(b.x, b.y - 0.4 * b.cr, b.z);
     b.root.rotation.y = b.yaw;
     Game.bots.animate(b, 0.065);
@@ -199,21 +201,24 @@ Game.network = (() => {
       b.heavy,
       b.pilot,
       !!b.crate,
+      b.aim>.45,
+      !!(b.bike || b.seated),
     ]);
     const c = cam.position;
     list.push([
       cm(c.x),
-      cm(c.y - 1.7),
+      cm(c.y - (Game.player.state.crouch ? 1.05 : 1.7)),
       cm(c.z),
       cm(cam.rotation.y),
       Game.player.health,
       w.ammo,
       w.has,
       Game.player.state.moving,
-      0,
+      Number(Game.player.state.crouch),
       0,
       false,
       a.flying || !Game.player.active,
+      false, Game.player.state.aiming || Game.player.wantsFire(), !!Game.bike.riding,
     ]);
     send({
       round,
@@ -272,7 +277,7 @@ Game.network = (() => {
       g.taken = msg.guns[i];
       g.root.setEnabled(!g.taken);
     });
-    msg.list.forEach(([x, y, z, yaw, hp, ammo, hasGun, moving, cr, pr, heavy, hidden], i) => {
+    msg.list.forEach(([x, y, z, yaw, hp, ammo, hasGun, moving, cr, pr, heavy, hidden, carrying, aiming, seated], i) => {
       const b = Game.bots.list[i];
       b.root.setEnabled(b !== me() && !hidden && hp > 0);
       if (b === me()) {
@@ -284,7 +289,8 @@ Game.network = (() => {
       Object.assign(b, { x, y, z, yaw, hp, ammo, dead: hp <= 0, hasGun, moving, cr, pr, spd: 4 });
       b.root.position.set(x, y - 0.4 * cr, z);
       b.root.rotation.y = yaw;
-      b.gun.setEnabled(hasGun);
+      b.state=aiming?"combat":"patrol";
+      b.seated=seated;
       Game.bots.animate(b, 0.08);
       b.root.rotation.x += pr * 1.4;
     });
@@ -326,6 +332,7 @@ Game.network = (() => {
         z: c.position.z,
         yaw: c.rotation.y,
         pitch: c.rotation.x,
+        aim: Game.player.state.aiming,
         crouch: Game.player.state.crouch,
         moving: Game.player.state.moving,
         fire: Game.player.wantsFire() && (!Game.weapons.has || Game.fparms.isArmed()),

@@ -25,6 +25,26 @@ const { chromium } = require("playwright"),
       Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
     });
     await page.goto("http://localhost:8090", { timeout: 120000 });
+    await page.evaluate(()=>Game.engine.stopRenderLoop());
+    await page.locator("#optionsOpen").tap({ timeout:60000 });
+    let previous=0;
+    for(const mode of ["low","balanced","high","ultra","cinematic"]){
+      await page.selectOption("#preset",mode);
+      const [pixels,shadows,detail]=await page.evaluate(()=>[
+        Game.engine.getRenderWidth()*Game.engine.getRenderHeight(),
+        Game.scene.shadowsEnabled,
+        Game.scene.getMeshByName("campStones").isEnabled()
+      ]);
+      assert.ok(pixels>previous,mode);
+      assert.equal(shadows,mode!=="low");
+      assert.equal(detail,mode!=="low");
+      previous=pixels;
+    }
+    await page.selectOption("#preset","auto");
+    await page.locator("#large").tap();
+    await page.locator("#lookSpeed").fill("125");
+    assert.equal(await page.evaluate(()=>Game.settings.sensitivity),1.25);
+    await page.getByRole("button",{name:"DONE"}).tap();
     const metrics = await page.evaluate(() => {
       Game.engine.stopRenderLoop();
       document.getElementById("deploy").click();
@@ -83,6 +103,19 @@ const { chromium } = require("playwright"),
     await bike.tap();
     assert.ok(await page.evaluate(()=>!Game.bike.riding && !Game.ui.input.gas));
     assert.ok(await page.locator(".fire").isVisible());
+    await page.evaluate(()=>Game.weapons.giveGun(30));
+    await page.locator(".laBtn.aim").tap();
+    assert.ok(await page.evaluate(()=>{
+      for(let i=0;i<28;i++){
+        Game.player.update(.04);Game.fparms.update(.04);Game.ui.update(.04);
+      }
+      const rifle=Game.fparms.rifle;
+      const centered=Math.abs(rifle.position.x)<.001 && Math.abs(rifle.position.y+.226)<.001;
+      const z=rifle.position.z;
+      Game.fparms.kick();Game.fparms.update(.016);
+      return centered && rifle.position.z<z && document.querySelector("#laXhair.optic")!==null;
+    }));
+    await page.locator(".laBtn.aim").tap();
     await page.evaluate(() => {
       Game.teams.role = "B";
       Game.aircraft.reset("helicopter");

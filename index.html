@@ -20,6 +20,18 @@
   #deploy { cursor:pointer; pointer-events:auto; background:#ebc172; color:#15201a; border:0;
     padding:1em 2.5em; font:bold 14px monospace; letter-spacing:.12em }
   #deploy:hover,#deploy:focus-visible { background:#ffe1a3 }
+  #optionsOpen,#options button,#preset{background:#22312c;color:#fff5dc;border:1px solid #9d9d87;
+    padding:10px 16px;font:bold 13px monospace;pointer-events:auto;cursor:pointer}
+  #optionsOpen{position:absolute;top:6vh;right:max(5vw,env(safe-area-inset-right))}
+  #options{background:#14221f;color:#eee8d9;border:1px solid #65736b;width:min(78vw,380px);padding:20px 24px;
+    font:15px system-ui;accent-color:#ebc172;max-height:76vh;overflow:auto}
+  #options::backdrop{background:#050c0cbf}
+  #options header,#options label{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:42px}
+  #options header{font:700 16px monospace;letter-spacing:.12em;color:#ebc172;border-bottom:1px solid #394941;padding-bottom:10px;margin-bottom:12px}
+  #options small{color:#c3cabe;font-size:12px}
+  #lookSpeed{width:100%;margin:0 0 10px}
+  #options input[type=checkbox]{width:20px;height:20px;flex-shrink:0}
+  .largeTargets #laTouch .laBtn:not(.top){scale:1.1}
 </style>
 </head>
 <body>
@@ -30,7 +42,28 @@
   <h1>LAST<br>ADVANTAGE</h1>
   <p id="orders">Preparing the battlefield…</p>
   <button id="deploy" disabled>DEPLOY</button>
+  <button type="button" id="optionsOpen">SETTINGS</button>
 </section>
+<dialog id="options" aria-labelledby="optionsTitle">
+  <form method="dialog">
+    <header><strong id="optionsTitle">FIELD SETTINGS</strong><button>DONE</button></header>
+    <label>Graphics
+      <select id="preset">
+        <option value="auto">Auto</option><option value="low">Low</option>
+        <option value="balanced">Balanced</option><option value="high">High</option>
+        <option value="ultra">Ultra</option><option value="cinematic">Cinematic</option>
+      </select>
+    </label>
+    <small id="presetInfo"></small>
+    <label>Look sensitivity <output id="lookValue" for="lookSpeed"></output></label>
+    <input type="range" aria-label="Look sensitivity" min="40" max="200" step="5" id="lookSpeed">
+    <div id="touchPrefs">
+      <label>Bigger action buttons <input type="checkbox" id="large"></label>
+      <label><span id="gyroText">Gyroscope while aiming</span><input type="checkbox" id="gyro"></label>
+    </div>
+  </form>
+</dialog>
+
 
 <!-- Babylon.js engine: loaded from the libs/ folder (fast). If the file is missing, falls back to the internet copy. -->
 <script src="libs/babylon.js"></script>
@@ -75,6 +108,7 @@
 <script src="js/network.js"></script>
 <script src="js/minimap.js"></script>
 <script src="js/bike-terrain.js"></script>
+<script src="js/settings.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

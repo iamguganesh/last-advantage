@@ -95,6 +95,8 @@ Game.ui = (function () {
     #laTouch .fire{right:12px;bottom:25px}
     #laTouch .laJoy{left:8px;bottom:30px}
   }
+  #laXhair.optic i{display:none}
+  #laXhair.optic::after{content:"";position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:#ff4322;box-shadow:0 0 4px #ff1900,0 0 1px black}
   #laPlay{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:14px 30px;font:700 18px sans-serif;background:rgba(0,0,0,.65);
           color:#fff;border:2px solid #fff;border-radius:12px;z-index:30;display:none;pointer-events:auto}`;
 
@@ -284,6 +286,7 @@ Game.ui = (function () {
     }
     const target = W ? W.spread : 8;
     gap += (target - gap) * Math.min(1, dt * 14);
+    xhair.classList.toggle("optic",!!P.state.aiming && !Game.aircraft.flying);
     xhair.style.setProperty("--g", gap.toFixed(1) + "px");
     xhair.style.display = (!Game.bike.riding && W && W.has && W.armed) ? "block" : "none";
 

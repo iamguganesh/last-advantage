@@ -4,11 +4,45 @@ Game.destruction = (() => {
     changes = new Map(),
     debris = [],
     history = [];
-  let scene, dust, fire;
+  let scene, dust, fire, plumeTexture;
+  const plumes=[];
+  function plume(p) {
+    if(!plumeTexture || V.DistanceSquared(scene.activeCamera.position,p)>260*260)return;
+    const low=Game.device.tier==="low";
+    if(plumes.length>=(low?2:4))plumes.shift().ps.dispose(false);
+    const count=low?20:48;
+    const ps=new BABYLON.ParticleSystem("concrete dust",count,scene);
+    ps.emitter=p.clone();
+    ps.particleTexture=plumeTexture;
+    ps.blendMode=BABYLON.ParticleSystem.BLENDMODE_STANDARD;
+    ps.color1=new BABYLON.Color4(.65,.56,.44,.44);
+    ps.color2=new BABYLON.Color4(.37,.32,.27,.52);
+    ps.colorDead=new BABYLON.Color4(.61,.55,.49,0);
+    ps.direction1=new V(-3,.4,-3);
+    ps.direction2=new V(3,4,3);
+    ps.gravity=new V(.68,-1.4,.2);
+    ps.minLifeTime=.85;ps.maxLifeTime=2.15;
+    ps.minAngularSpeed=-1;ps.maxAngularSpeed=1;
+    ps.addSizeGradient(0,.5,1.3);
+    ps.addSizeGradient(.32,2,3.8);
+    ps.addSizeGradient(1,4.5,6);
+    ps.updateSpeed=1/60;
+    ps.manualEmitCount=count;
+    ps.start();plumes.push({ps,age:0});
+  }
   function init(s) {
     scene = s;
     dust = new BABYLON.StandardMaterial("rubble", s);
-    dust.diffuseColor.set(0.42, 0.33, 0.24);
+    dust.diffuseColor.set(.72,.62,.52);
+    dust.specularColor.setAll(.015);
+    if(!(s.getEngine() instanceof BABYLON.NullEngine)){
+      dust.diffuseTexture=Game.surfaces.texture(s,"concrete_wall_004_diff.webp");
+      plumeTexture=new BABYLON.DynamicTexture("dust veil",128,s,true);
+      const ctx=plumeTexture.getContext();
+      const fade=ctx.createRadialGradient(64,64,0,64,64,64);
+      fade.addColorStop(0,"#fff");fade.addColorStop(.55,"#ffffff75");fade.addColorStop(1,"#ffffff00");
+      ctx.fillStyle=fade;ctx.fillRect(0,0,128,128);plumeTexture.update();
+    }
     fire = new BABYLON.StandardMaterial("flash", s);
     fire.emissiveColor.set(1, 0.52, 0.14);
     fire.disableLighting = true;
@@ -73,7 +107,9 @@ Game.destruction = (() => {
       t: 0,
       v: new V(Math.random() - 0.5, 0, Math.random() - 0.5),
       block: true,
-      floor: b.baseY + Math.min(0.38, a.h / 2),
+      floor: b.baseY + Math.min(a.h,a.d,a.w)/2,
+      restX:a.d<a.h && a.d<=a.w?Math.PI/2:0,
+      restZ:a.w<a.h && a.w<a.d?Math.PI/2:0,
       spin: Math.random() - 0.5,
     });
   }
@@ -120,6 +156,7 @@ Game.destruction = (() => {
     history.push([p.x, p.y, p.z, team]);
     breach(p);
     Game.audio.sound("blast", p);
+    plume(p);
     if (!visualOnly) {
       const damage = (q) => Math.max(0, 180 - 15 * V.Distance(p, q));
       for (const b of Game.bots.list) {
@@ -138,8 +175,9 @@ Game.destruction = (() => {
     const count = Game.device.tier === "low" ? 9 : 22;
     for (let i = 0; i < count; i++) {
       const mesh = i
-        ? BABYLON.MeshBuilder.CreateBox("fragment", { size: 0.08 + Math.random() * 0.32 }, scene)
+        ? BABYLON.MeshBuilder.CreateIcoSphere("fragment", { radius: .06 + Math.random()*.17, subdivisions:1, flat:true }, scene)
         : BABYLON.MeshBuilder.CreateSphere("detonation", { diameter: 1, segments: 6 }, scene);
+      if(i)mesh.scaling.set(.6+Math.random(),.35+Math.random()*.5,1);
       mesh.position.copyFrom(p);
       mesh.material = i ? dust : fire;
       mesh.isPickable = false;
@@ -152,6 +190,11 @@ Game.destruction = (() => {
     }
   }
   function update(dt) {
+    for(let i=plumes.length-1;i>=0;i--){
+      const plume=plumes[i];
+      plume.age+=dt;
+      if(plume.age>2.4){plume.ps.dispose(false);plumes.splice(i,1);}
+    }
     for (let i = debris.length - 1; i >= 0; i--) {
       const d = debris[i],
         m = d.mesh;
@@ -167,6 +210,11 @@ Game.destruction = (() => {
         continue;
       }
       if (d.settled) {
+        if(d.block){
+          const t=1-Math.exp(-13*dt);
+          m.rotation.x+=(d.restX-m.rotation.x)*t;
+          m.rotation.z+=(d.restZ-m.rotation.z)*t;
+        }
         if (d.t > (d.block ? 4.5 : 1.9)) m.visibility = Math.max(0, m.visibility - 2 * dt);
         continue;
       }
@@ -192,6 +240,8 @@ Game.destruction = (() => {
         part.damage = 0;
       }
     }
+    for(const {ps} of plumes)ps.dispose(false);
+    plumes.length=0;
     changes.clear();
     history.length = 0;
     for (const d of debris) d.mesh.dispose();

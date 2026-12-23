@@ -15,7 +15,7 @@ Game.weapons = (function () {
   const START_WITH_GUN = false;                        // false = you start with NO weapon and must find one. true = test mode with a rifle.
   const PICKUP_R = 2.2;                                // how close (metres) you must be to pick a gun up
   const RATE = 0.11, DAMAGE = 34, RANGE = 600, KICK_UP = 0.011, KICK_SIDE = 0.004;
-  const MUZZLE = { x: 0.19, y: -0.086, z: 1.15 };      // where the flash appears, in camera space
+
   let scene = null, has = false, ammo = 0, cd = 0, flash = null, flashT = 0, spread = 8, bloom = 0, fxNext = 0;
   const fx = [];
   const guns = [];                                     // { id, x, y, z, root, marker, taken }
@@ -181,7 +181,7 @@ Game.weapons = (function () {
     P.addRecoil(KICK_UP * (aim ? 0.6 : 1), (Math.random() - 0.5) * 2 * KICK_SIDE);
     if (Game.bots && Game.bots.noise) Game.bots.noise(cam.position, 170);          // enemies hear the shot
     if (Game.fparms.kick) Game.fparms.kick();
-    flash.parent = cam; flash.position.set(MUZZLE.x, MUZZLE.y, MUZZLE.z); flash.scaling.setAll(0.7 + Math.random() * 0.8);
+    flash.parent = Game.fparms.rifle; flash.position.set(0,.119,.735); flash.scaling.set(.57,.57,1.1+Math.random());
     flash.setEnabled(true); flashT = 0.045;
     bloom = Math.min(1, bloom + 0.25);
   }

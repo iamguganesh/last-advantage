@@ -1,4 +1,4 @@
-/* fparms.js — FIRST-PERSON VIEWMODEL: gloved hands, forearms and a placeholder rifle, all built from code (no skin shown).
+/* fparms.js — FIRST-PERSON VIEWMODEL: gloved hands, forearms and a rifle, all built from code (no skin shown).
    FOUR MOTION STATES (modelled on Call of Duty: Modern Warfare), chosen from the player's real velocity and whether a weapon
    is equipped (F draws / holsters it):
      1 unarmedWalk   : LOW READY GUARD: hands held low at the bottom corners of the view, only a faint step bob and breathing
@@ -10,7 +10,7 @@
    TUNING: every state has  frequency (speed),  amplitude (intensity)  and  smoothing  in Game.fparms.params.
            Press T in first person for a live slider panel (Esc frees the mouse), or edit Game.fparms.params in the console.
    Gear reference: combat-shirt sleeves in desert camo ripstop, velcro cuffs, tactical gloves with a hard knuckle shell.
-   The rifle is a PLACEHOLDER until a real gun model exists. Game.fparms.attach(camera) / detach() / setArmed(true|false). */
+   Game.fparms.attach(camera) / detach() / setArmed(true|false). */
 Game.fparms = (function () {
   const U = Game.utils;
   let scene = null, mats = null, shown = false, armed = false, equip = 0, t = 0, strafe = 0, lagX = 0, lagP = 0;
@@ -18,7 +18,7 @@ Game.fparms = (function () {
   const w = { uw: 0, us: 0, aw: 0, as: 0 };                    // smoothed weight of each of the 4 states
   const ph = { uw: 0, us: 0, aw: 0, as: 0 };                   // each state's own phase (advances with its frequency and your speed)
   let panel = null;
-  let kickV = 0;
+  let kickV = 0, sight = 0;
 
   // ====== PUBLIC TUNING VALUES (edit here, or live with the T panel / console: Game.fparms.params) ======
   //   frequency = speed of the motion (radians per second)     amplitude = overall intensity (1 = as designed)
@@ -213,10 +213,10 @@ Game.fparms = (function () {
     return pivot;
   }
 
-  // placeholder rifle (simple shapes), in viewmodel space
+  // Carbine with a hooded reflex sight, in viewmodel space
     function buildGun() {
     const MB = BABYLON.MeshBuilder, parts = { gun: [], poly: [], wood: [] };
-    if (!mats.wood) mats.wood = solid("fpWood", 0.36, 0.20, 0.09, 0.14, 22);
+    if (!mats.wood) mats.wood = solid("fpWood", 0.38, 0.31, 0.21, 0.14, 22);
     const box = (key, w, h, d, x, y, z, rx) => {
       const m = MB.CreateBox("gun", { width: w, height: h, depth: d }, scene);
       m.position.set(x + GUN.x, y + GUN.y, z + GUN.z); if (rx) m.rotation.x = rx; parts[key].push(m);
@@ -228,9 +228,21 @@ Game.fparms = (function () {
     box("gun", 0.050, 0.075, 0.28, 0, 0, 0);                  // receiver
     box("gun", 0.046, 0.020, 0.26, 0, 0.047, 0);              // dust cover
     box("gun", 0.014, 0.016, 0.030, 0.032, 0.030, -0.03);     // charging handle
-    box("gun", 0.030, 0.026, 0.030, 0, 0.073, -0.08);         // rear sight base
-    box("gun", 0.004, 0.018, 0.012, -0.010, 0.092, -0.08);    // rear sight ear L
-    box("gun", 0.004, 0.018, 0.012, 0.010, 0.092, -0.08);     // rear sight ear R
+    // Rail teeth, mount and hood share the receiver's draw call.
+    for(let i=0;i<22;i++)box("gun",.028,.008,.007,0,.06,-.126+i*.012);
+    box("poly",.053,.014,.064,0,.071,.015);
+    const hood=MB.CreateTorus("aperture",{diameter:.068,thickness:.007,tessellation:40},scene);
+    hood.rotation.x=Math.PI/2;
+    hood.position.set(0,GUN.y+.111,GUN.z+.015);
+    parts.gun.push(hood);
+    for(const side of [-1,1]){
+      box("poly",.013,.029,.035,.027*side,.09,.015);
+      box("gun",.009,.018,.023,.035*side,.095,.015);
+      for(let j=0;j<8;j++)box("poly",.005,.011,.018,side*.026,.01,.16+.026*j);
+      for(let j=0;j<5;j++)box("gun",.004,.014,.014,side*.026,.016,-.115+.045*j);
+    }
+    for(const z of [.145,.353])box("gun",.057,.076,.012,0,.004,z);
+    for(let i=0;i<6;i++)cyl("poly",.036,.004,0,.004,.61+.008*i);
     box("wood", 0.054, 0.056, 0.24, 0, -0.006, 0.26);         // lower handguard
     box("wood", 0.046, 0.022, 0.22, 0, 0.034, 0.26);          // upper handguard
     cyl("gun", 0.020, 0.26, 0, 0.060, 0.31);                  // gas tube
@@ -264,6 +276,17 @@ Game.fparms = (function () {
       gun: solid("fpGun", 0.12, 0.12, 0.13, 0.35, 40),
       poly: solid("fpPoly", 0.17, 0.16, 0.14, 0.10, 16)
     };
+    // Subtle machining marks on the receiver and sight.
+    const grain=new BABYLON.DynamicTexture("brushed metal",256,scene,true);
+    const ctx=grain.getContext(), random=U.rng(317);
+    ctx.fillStyle="#dfdfdf";ctx.fillRect(0,0,256,256);
+    for(let i=0;i<2400;i++){
+      ctx.fillStyle=random()<.5?"#151b2430":"#ffffff70";
+      ctx.fillRect(random()*256,random()*256,random()*24,.7);
+    }
+    grain.update();
+    mats.gun.diffuseTexture=grain;
+    mats.gun.diffuseColor.set(.22,.23,.24);
     vm = new BABYLON.TransformNode("fpArmed", scene);
     vmFree = new BABYLON.TransformNode("fpFree", scene);
     ARMED_HANDS.forEach((H) => buildArm(H, vm));
@@ -278,9 +301,9 @@ Game.fparms = (function () {
   }
 
   function attach(cam) { vm.parent = cam; vmFree.parent = cam; shown = true; }
-  function detach() { vm.setEnabled(false); vmFree.setEnabled(false); shown = false; if (panel) panel.style.display = "none"; }
+  function detach() { sight=kickV=0; vm.setEnabled(false); vmFree.setEnabled(false); shown = false; if (panel) panel.style.display = "none"; }
   function setArmed(on) { armed = !!on; }
-  function kick() { kickV = 1; kick}
+  function kick() { kickV = 1; }
   function isArmed() { return armed; }
 
   // ---------- the four motion states ----------
@@ -322,8 +345,15 @@ Game.fparms = (function () {
     rx -= as.liftPitch * w.as; ry -= as.turnYaw * w.as; rz += as.tiltRoll * w.as;
     x += lagX * 0.4 + strafe * 0.012; rx += lagP + br * 0.003; ry += lagX; rz -= strafe * 0.05; y += br * 0.0025;
     y -= (1 - ease) * 0.40; rx += (1 - ease) * 0.5;
+    // The optical axis runs down +Z through the centre of the aperture.
+    sight += ((P.aiming && armed ? 1 : 0) - sight) * (1-Math.exp(-19*dt));
+    const alignment=sight*ease;
+    x *= 1-alignment;
+    y += (-GUN.y-.111-y)*alignment;
+    z += (.375-z)*alignment;
+    rx *= 1-alignment; ry *= 1-alignment; rz *= 1-alignment;
     kickV *= Math.exp(-14 * dt);
-z -= kickV * 0.035; y += kickV * 0.004; rx -= kickV * 0.06;
+    z -= kickV * .04; y += kickV * .004; rx -= kickV * .038;
 // holstered: lowered out of view
     vm.position.set(x, y, z); vm.rotation.set(rx, ry, rz);
     vm.setEnabled(equip > 0.002);
@@ -395,5 +425,5 @@ z -= kickV * 0.035; y += kickV * 0.004; rx -= kickV * 0.06;
 
   // an extra pair of arms for something else to own (the bike builds arms that grip its handlebars)
   function makeArm(H, parent) { return buildArm(H, parent); }
-  return { init, attach, detach, update, params, setArmed, isArmed, togglePanel, makeArm, _dbg: () => ({ vm, vmFree, freeArms }) };
+  return { kick, get rifle(){return vm;}, init, attach, detach, update, params, setArmed, isArmed, togglePanel, makeArm, _dbg: () => ({ vm, vmFree, freeArms }) };
 })();

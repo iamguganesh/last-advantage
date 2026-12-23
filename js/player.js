@@ -61,7 +61,7 @@ Game.player = (function () {
     });
     document.addEventListener("mousemove", (e) => {
       if (!active || !locked) return;
-      const s = SENS * (state.aiming ? ADS_SENS : 1);
+      const s = SENS * Game.settings.sensitivity * (state.aiming ? ADS_SENS : 1);
       const dx = (e.movementX || 0) * s, dy = (e.movementY || 0) * s;
       yaw += dx; pitch = Math.max(-1.45, Math.min(1.45, pitch + dy));
       state.dYaw += dx; state.dPitch += dy;
@@ -191,7 +191,7 @@ Game.player = (function () {
     state.aiming = aimed;
 
     if (u.lookX || u.lookY) {                                          // touch look (drag on the right side of the screen)
-      const s = TOUCH_SENS * (aimed ? ADS_SENS : 1), tx = u.lookX * s, ty = u.lookY * s;
+      const s = TOUCH_SENS * Game.settings.sensitivity * (aimed ? ADS_SENS : 1), tx = u.lookX * s, ty = u.lookY * s;
       yaw += tx; pitch = Math.max(-1.45, Math.min(1.45, pitch + ty));
       state.dYaw += tx; state.dPitch += ty; u.lookX = 0; u.lookY = 0;
     }

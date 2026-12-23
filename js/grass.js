@@ -70,6 +70,42 @@ Game.grass = (function () {
     if (Game.rocks && Game.rocks.clusters) for (const c of Game.rocks.clusters) clump(c.x + (rand() - 0.5) * c.r, c.z + (rand() - 0.5) * c.r, Math.round(6 * density), c.r + 1.5);
 
     const m = tuft(scene);
+    // Dry grass and stones around the camps, clustered off the runway.
+    // The two extra batches are cosmetic and never participate in hit tests.
+    const debrisRand=U.rng(C.seed+873);
+    const stones=[],blades=[];
+    for(let i=0;i<185;i++){
+      const base=i%3?W.teamASpawn:W.teamBBase;
+      const theta=debrisRand()*Math.PI*2;
+      const radius=5+debrisRand()*36;
+      const px=base.x+Math.sin(theta)*radius,pz=base.z+Math.cos(theta)*radius;
+      if(base===W.teamBBase && Math.abs(pz-base.z)<14)continue;
+      if(!free(px,pz))continue;
+      for(let j=0;j<12;j++){
+        const x=px+(debrisRand()-.5)*3,z=pz+(debrisRand()-.5)*3;
+        const grass=j<5 && i%3!==1;
+        const scale=grass ? .32+debrisRand()*.55:.027+debrisRand()**3*.19;
+        const size=new BABYLON.Vector3(scale,scale*(grass ? .84:.48),scale*(.57+debrisRand()*.72));
+        const rot=BABYLON.Quaternion.RotationYawPitchRoll(debrisRand()*6.283,0,0);
+        const offset=new BABYLON.Vector3(x,W.heightAt(x,z)-(grass ? .026:0),z);
+        (grass?blades:stones).push(BABYLON.Matrix.Compose(size,rot,offset));
+      }
+    }
+    function details(mesh,transforms){
+      if(!transforms.length){mesh.dispose();return;}
+      const buffer=new Float32Array(transforms.length*16);
+      transforms.forEach((t,i)=>t.copyToArray(buffer,16*i));
+      mesh.isPickable=false;
+      mesh.thinInstanceSetBuffer("matrix",buffer,16,true);
+      mesh.thinInstanceRefreshBoundingInfo(true);
+      mesh.metadata={detailCount:transforms.length};
+    }
+    const stone=BABYLON.MeshBuilder.CreateIcoSphere("campStones",{radius:1,subdivisions:1,flat:true},scene);
+    const rock=new BABYLON.StandardMaterial("dryStone",scene);
+    rock.diffuseColor.set(.46,.36,.26);rock.specularColor.setAll(.015);
+    stone.material=rock;
+    details(stone,stones);
+    details(tuft(scene),blades);
     const buf = new Float32Array(mats.length * 16);
     mats.forEach((mm, i) => mm.copyToArray(buf, i * 16));
     m.thinInstanceSetBuffer("matrix", buf, 16, true); m.thinInstanceRefreshBoundingInfo(true);

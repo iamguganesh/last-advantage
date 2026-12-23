@@ -22,6 +22,11 @@
   const mobile=Game.device.mobile;
   // Budget pixels on large tablets while preserving legibility on small phones.
   function limits() {
+    const preset=Game.settings?.profile();
+    if(preset){
+      const min=Math.max(preset.scale,Math.sqrt(window.innerWidth*window.innerHeight/preset.pixels));
+      return [min,Math.max(min,mobile?2.1:1.9)];
+    }
     if(!mobile)return [low?1.2:1,low?2:1.75];
     const pixels=window.innerWidth*window.innerHeight;
     const min=Math.max(1,Math.sqrt(pixels/(low?580000:960000)));
@@ -31,7 +36,13 @@
     const [min,max]=limits();
     engine.setHardwareScalingLevel(Math.max(min,Math.min(max,engine.getHardwareScalingLevel())));
   }
-  if(mobile)fitScreen();
+  Game.fitDisplay=()=>{
+    engine.setHardwareScalingLevel(Game.settings.profile()?limits()[0]:Game.config.quality.scale);
+    if(mobile)fitScreen();
+    seconds=frames=fastWindows=0;
+  };
+  if(Game.settings)Game.settings.init(scene);
+  else if(mobile)fitScreen();
   function adapt(dt) {
     if (document.hidden || dt <= 0 || dt > 1) return;
     frames++;
@@ -57,5 +68,5 @@
     scene.render();
     if (firstFrame) { firstFrame = false; console.log("[Last Advantage] first frame drawn, total " + Math.round(performance.now()) + " ms since page opened"); }
   });
-  window.addEventListener("resize", () => {if(mobile)fitScreen();engine.resize();});
+  window.addEventListener("resize", () => {if(mobile||Game.settings?.profile())fitScreen();engine.resize();});
 })();

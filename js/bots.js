@@ -24,11 +24,6 @@ Game.bots = (function () {
 
   function init(s) {
     scene = s; rand = Game.utils.rng((Game.config.seed || 7) + 500);
-    const mat = (name, r, g, b) => {
-      const m = new BABYLON.StandardMaterial(name, scene);
-      m.diffuseColor = new BABYLON.Color3(r, g, b); m.specularColor = new BABYLON.Color3(0, 0, 0); return m;
-    };
-    mats = { uni: mat("botUniform", 0.50, 0.16, 0.12), gear: mat("botGear", 0.12, 0.12, 0.13), skin: mat("botSkin", 0.75, 0.58, 0.45) };
     const tm = new BABYLON.StandardMaterial("botTracer", scene);
     tm.emissiveColor = new BABYLON.Color3(1, 0.85, 0.4); tm.disableLighting = true; tm.fogEnabled = false;
     for (let i = 0; i < 14; i++) {
@@ -42,7 +37,39 @@ Game.bots = (function () {
 
     const GP = [0.12, 1.20, 0.10], L1 = 0.31, L2 = 0.33, SHOULDER = { 1: [0.25, 1.46, 0], "-1": [-0.25, 1.46, 0] };   // rifle pivot, arm bone lengths, shoulders
 
-    function buildTemplates() {
+  // Atlas left half is ripstop camouflage, right half plain woven webbing.
+  // Solid trim samples a white patch. Each team shares one material.
+  function uniform(team) {
+    const tex=new BABYLON.DynamicTexture("uniform"+team,512,scene,true);
+    const ctx=tex.getContext(), rng=Game.utils.rng(391);
+    const colors=team==="A"
+      ? ["#c6b393","#8d795e","#716551","#554c42","#d2bf9d"]
+      : ["#868669","#555c44","#a19774","#353e30","#797954"];
+    ctx.fillStyle="#e1d8c3"; ctx.fillRect(0,0,512,512);
+    ctx.fillStyle=colors[0];ctx.fillRect(0,0,256,512);
+    ctx.save();
+    ctx.beginPath();ctx.rect(0,0,256,512);ctx.clip();
+    for(let i=0;i<490;i++){
+      ctx.fillStyle=colors[1+Math.floor(rng()*4)];
+      let x=rng()*256,y=rng()*512;
+      for(let j=0;j<9;j++){
+        x+=(rng()-.5)*19; y+=(rng()-.5)*13;
+        ctx.fillRect(Math.floor(x/3)*3,Math.floor(y/3)*3,3+Math.floor(rng()*4)*3,3+Math.floor(rng()*3)*3);
+      }
+    }
+    ctx.restore();
+    for(let i=0;i<512;i+=3){
+      ctx.fillStyle="#201c161b";ctx.fillRect(i,0,1,512);
+      ctx.fillStyle="#ffffff16";ctx.fillRect(0,i,512,1);
+    }
+    ctx.fillStyle="#fff";ctx.fillRect(432,432,80,80);
+    tex.update();tex.anisotropicFilteringLevel=4;
+    const mat=new BABYLON.StandardMaterial("kit"+team,scene);
+    mat.diffuseTexture=tex;mat.specularColor.setAll(.036);
+    return mat;
+  }
+
+  function buildTemplates() {
     const MB = BABYLON.MeshBuilder, VB = BABYLON.VertexBuffer, U = Game.utils, G = {};
     const paint = (m, c, c2) => {
       const n = m.getTotalVertices(), k = 0.93 + rand() * 0.14, col = [], p = c2 ? m.getVerticesData(VB.PositionKind) : null;
@@ -55,6 +82,13 @@ Game.bots = (function () {
         col.push(r * k, g * k, b * k, 1);
       }
       m.setVerticesData(VB.ColorKind, col);
+      const uv=m.getVerticesData(VB.UVKind);
+      const fabric=c===SUIT || c===HELMET, web=c===PACK||c===STRAP||c===VEST;
+      for(let j=0;j<uv.length;j+=2){
+        uv[j]=fabric ? .012+.475*uv[j] : web ? .51+.46*uv[j] : .92;
+        uv[j+1]=fabric ? .02+.96*uv[j+1] : web ? .2+.78*uv[j+1] : .08;
+      }
+      m.setVerticesData(VB.UVKind,uv);
     };
     const put = (g, m, c, c2) => { paint(m, c, c2); (G[g] || (G[g] = [])).push(m); };
     const box = (g, c, w, h, d, x, y, z, rx) => { const m = MB.CreateBox("bt", { width: w, height: h, depth: d }, scene); m.position.set(x, y, z); if (rx) m.rotation.x = rx; put(g, m, c); };
@@ -73,9 +107,9 @@ Game.bots = (function () {
       m.rotation.x = Math.PI / 2; m.bakeCurrentTransformIntoVertices(); m.position.z = len / 2; put(g, m, c, c2);
     };
     // full-body tactical suit palette
-    const SUIT = [0.21, 0.22, 0.18], CAMO = [0.14, 0.15, 0.12], MASK = [0.06, 0.06, 0.07], VEST = [0.30, 0.28, 0.21], STRAP = [0.18, 0.17, 0.13];
-    const DARK = [0.08, 0.08, 0.09], BOOT = [0.10, 0.09, 0.08], GUN = [0.10, 0.10, 0.11], POLY = [0.17, 0.17, 0.16], PACK = [0.26, 0.24, 0.18];
-    const RED = [0.70, 0.10, 0.08], HELMET = [0.24, 0.25, 0.20], LENS = [0.05, 0.11, 0.13];
+    const SUIT = [.95,.95,.95], CAMO = [.75,.76,.74], MASK = [0.06, 0.06, 0.07], VEST = [.56,.52,.43], STRAP = [.34,.32,.27];
+    const DARK = [0.08, 0.08, 0.09], BOOT = [0.10, 0.09, 0.08], GUN = [0.10, 0.10, 0.11], POLY = [0.17, 0.17, 0.16], PACK = [.51,.48,.4];
+    const RED = [0.70, 0.10, 0.08], HELMET = [.76,.76,.74], LENS = [0.05, 0.11, 0.13];
 
     // legs: thigh (pivot at the hip) and shin + boot (pivot at the knee)
     for (const s of [1, -1]) {
@@ -96,29 +130,48 @@ Game.bots = (function () {
     ball("uni", SUIT, 0.38, 1.08, 1.22, 0.66, 0, 1.32, 0.01, CAMO);                      // chest
     seg("uni", MASK, [0, 1.48, 0], [0, 1.61, 0.015], 0.058, 0.052);                      // neck (balaclava)
     for (const s of [1, -1]) {
-      ball("uni", SUIT, 0.16, 1.05, 1, 1, s * 0.235, 1.455, 0, CAMO);                    // shoulder
+      ball("uni", SUIT, 0.16, 1.02, .91, 1, s * 0.222, 1.455, 0, CAMO);                    // shoulder
       seg("uni", SUIT, [s * 0.05, 1.53, 0], [s * 0.22, 1.47, 0], 0.05, 0.06, CAMO);      // trapezius
     }
     // gear: belt, plate carrier, pouches, radio, slim pack
     box("gear", STRAP, 0.36, 0.06, 0.25, 0, 1.06, 0);
     box("gear", DARK, 0.06, 0.045, 0.02, 0, 1.06, 0.13);
-    for (const s of [1, -1]) box("gear", PACK, 0.07, 0.09, 0.05, s * 0.16, 1.06, 0.13);
-    box("gear", VEST, 0.07, 0.20, 0.10, 0.19, 0.80, 0.02);                               // thigh holster
+    for (const s of [1, -1]) box("gear", PACK, 0.07, 0.09, 0.05, s * 0.139, 1.06, 0.119);
+    box("thigh1", VEST, 0.07, 0.20, 0.10, 0.19, 0.80, 0.02);                               // thigh holster
     ball("gear", VEST, 0.36, 1.02, 1.0, 0.30, 0, 1.31, 0.125);                           // front plate
     ball("gear", VEST, 0.36, 1.02, 1.0, 0.28, 0, 1.31, -0.125);                          // back plate
     for (const s of [1, -1]) { box("gear", VEST, 0.07, 0.03, 0.27, s * 0.13, 1.53, 0); box("gear", VEST, 0.04, 0.16, 0.20, s * 0.19, 1.24, 0); }
     for (const x of [-0.11, 0, 0.11]) { box("gear", PACK, 0.08, 0.13, 0.05, x, 1.20, 0.20); box("gear", DARK, 0.06, 0.03, 0.04, x, 1.275, 0.20); }
     box("gear", DARK, 0.05, 0.13, 0.05, -0.17, 1.52, -0.03); cyl("gear", DARK, 0.012, 0.22, -0.17, 1.69, -0.03);
     box("gear", PACK, 0.26, 0.30, 0.10, 0, 1.30, -0.22);
+    // Carrier webbing and stitched utility pockets follow the torso and thighs.
+    box("gear",VEST,.31,.255,.069,0,1.339,.137);
+    for(const s of [-1,1]){
+      const x=.126*s;
+      box("gear",PACK,.054,.26,.05,x,1.404,.137,-.18);
+      box("gear",DARK,.052,.029,.054,x,1.445,.134);
+      box("gear",STRAP,.041,.014,.06,x,1.445,.134);
+      box("gear",STRAP,.048,.31,.03,x*.82,1.298,-.27);
+      box("thigh"+s,PACK,.054,.137,.14,s*.186,.726,.039);
+      box("thigh"+s,STRAP,.062,.033,.15,s*.186,.761,.039);
+      for(let i=0;i<4;i++)box("shin"+s,STRAP,.081,.009,.016,.1*s,.114+.024*i,.062);
+    }
+    for(let i=0;i<3;i++)box("gear",STRAP,.24,.013,.01,0,1.24+.064*i,-.277);
+    for(let j=0;j<4;j++)box("gear",STRAP,.246,.017,.012,0,1.31+j*.035,.175);
+    for(const x of [-.11,0,.11]){
+      box("gear",STRAP,.085,.044,.012,x,1.237,.227);
+      box("gear",VEST,.019,.065,.012,x,1.218,.235);
+    }
     // arm bones: upper arm (shoulder -> elbow), forearm + glove (elbow -> hand)
     zseg("upper", SUIT, L1, 0.06, 0.047, CAMO);
     ball("upper", SUIT, 0.10, 1, 1, 2.0, 0, 0, L1 * 0.45, CAMO);                         // bicep
     ball("upper", VEST, 0.105, 1, 1, 0.9, 0, 0, L1);                                     // elbow pad
-    box("upper", RED, 0.125, 0.125, 0.05, 0, 0, 0.10);                                   // team armband
+    cyl("upper", RED, .136,.067,0,0,.115,Math.PI/2);                                   // team armband
     zseg("fore", SUIT, L2, 0.05, 0.038, CAMO);
     ball("fore", SUIT, 0.095, 1, 1, 2.1, 0, 0, 0.10, CAMO);                              // forearm
     ball("fore", MASK, 0.10, 0.95, 0.85, 1.3, 0, 0, L2);                                 // glove
     box("fore", MASK, 0.07, 0.035, 0.06, 0, -0.02, L2 + 0.06);                           // fingers
+    cyl("fore",STRAP,.093,.041,0,0,.257,Math.PI/2);
     // rifle (pivot GP)
     box("gun", GUN, 0.07, 0.10, 0.32, 0.12, 1.22, 0.28);
     box("gun", POLY, 0.07, 0.07, 0.26, 0.12, 1.21, 0.56);
@@ -129,8 +182,10 @@ Game.bots = (function () {
     box("gun", GUN, 0.04, 0.10, 0.05, 0.12, 1.13, 0.13, 0.3);
     box("gun", POLY, 0.06, 0.12, 0.20, 0.12, 1.20, 0.04);
     // Open helmet, sculpted jaw and cheekbones. Merge all features into one hit zone.
+    for(let j=0;j<7;j++)box("gun",DARK,.08,.019,.018,.12,1.218,.459+.026*j);
+    for(let j=0;j<9;j++)box("gun",POLY,.046,.009,.014,.12,1.274,.16+.029*j);
     const skin = [0.68,0.43,0.29], beard = [0.24,0.15,0.11];
-    cyl("head", skin, .125,.15,0,1.54,0);
+    cyl("head", STRAP, .145,.12,0,1.54,0);
     // Continuous elliptical cross sections from chin to crown, with a flatter face.
     const rings = [
       // height, half-width, front, back
@@ -156,7 +211,7 @@ Game.bots = (function () {
       }
     });
     BABYLON.VertexData.ComputeNormals(positions,indices,normals);
-    data.uvs = new Float32Array(rings.length * sides * 2);
+    data.uvs = Array.from({length:rings.length*sides},()=>[.92,.08]).flat();
     Object.assign(data,{positions,indices,normals,colors});
     data.applyToMesh(face);
     G.head.push(face);
@@ -174,7 +229,20 @@ Game.bots = (function () {
     ball("head",STRAP,.25,1,.12,1.16,0,1.711,.006);
     box("head",DARK,.054,.048,.034,0,1.751,.121);
 
-    const mat = new BABYLON.StandardMaterial("botVC", scene);
+    // Protective glasses, side rails, headset and chin strap.
+    for(const s of [-1,1]){
+      ball("head",DARK,.096,1,.63,.43,.047*s,1.671,.089);
+      ball("head",LENS,.086,1,.55,.43,.047*s,1.672,.097);
+      box("head",[.39,.48,.46],.043,.004,.005,.045*s,1.68,.114);
+      box("head",STRAP,.029,.04,.126,s*.114,1.732,0);
+      box("head",MASK,.019,.025,.084,s*.126,1.737,0);
+      seg("head",MASK,[s*.09,1.676,.08],[s*.095,1.68,-.04],.009,.009);
+    }
+    box("head",DARK,.033,.01,.014,0,1.675,.103);
+    seg("head",DARK,[.112,1.639,.01],[.049,1.604,.116],.004,.004);
+    box("head",MASK,.034,.017,.018,.041,1.604,.119);
+    mats={A:uniform("A"),B:uniform("B")};
+    const mat=mats.A;
     mat.diffuseColor = new BABYLON.Color3(1, 1, 1); mat.specularColor = new BABYLON.Color3(0.05, 0.05, 0.05);
     const done = (k, o) => {
       G[k].forEach((m) => m.computeWorldMatrix(true));
@@ -188,7 +256,7 @@ Game.bots = (function () {
     tmpl.blueArm.makeGeometryUnique();
     const blue = tmpl.blueArm.getVerticesData(VB.ColorKind);
     for (let i=0;i<blue.length;i+=4) {
-      if (blue[i]>.5) { blue[i]=.08; blue[i+1]=.29; blue[i+2]=.75; }
+      if (blue[i]>.5 && blue[i+1]<.2) { blue[i]=.08; blue[i+1]=.29; blue[i+2]=.75; }
     }
     tmpl.blueArm.setVerticesData(VB.ColorKind,blue);
     tmpl.blueArm.setEnabled(false);
@@ -204,12 +272,12 @@ Game.bots = (function () {
     const add = (k, parent, isHead) => {
       const m = tmpl[k].clone("bot" + k + i, parent);
       m.setEnabled(true); m.isVisible = true; m.isPickable = true;
+      m.material=mats[team];
       m.metadata = { bot: true, soldier:b, onHit: (dmg, pt) => hit(b, dmg * (isHead ? 2 : 1), pt) };
       b.meshes.push(m); return m;
     };
-    const uni = add("uni", root); add("gear", root); b.head = add("head", root, true);
+    add("uni",root);add("gear",root);b.head=add("head",root,true);
     b.head.setPivotPoint(new BABYLON.Vector3(0,1.55,0));
-    if (team === "A") { uni.renderOverlay = true; uni.overlayColor = new BABYLON.Color3(0.15, 0.35, 0.9); uni.overlayAlpha = 0.45; }   // Team A = blue uniform
     b.gun = add("gun", root);
     b.hasGun = team === "B";
     b.ammo = b.hasGun ? Game.config.teamB.gunRounds : 0;
@@ -486,6 +554,7 @@ Game.bots = (function () {
     const cr = b.cr, pr = b.pr, run = clamp01((b.vs - 1.7) / 1.9), wk = clamp01(b.vs / 1.0);
     const still = clamp01(1 - b.vs / 1.0), air = clamp01((b.jy || 0) * 4), land = Math.min(1, (b.land || 0) * 4);
     b.t += dt;
+    b.gun.setEnabled(b.hasGun && !b.bike && !b.seated);
     const idle = still * (1 - b.aim) * (1 - pr);
     b.head.rotation.y = idle * .32 * Math.sin(b.t * 1.55);
     b.head.rotation.x = idle * .045 * Math.sin(b.t * 2.4) - .035 * wk * Math.cos(b.ph * 2);
@@ -501,20 +570,32 @@ Game.bots = (function () {
       th = lerp(th, 0.12 * sw * wk, pr); sh = lerp(sh, 0.15 + 0.5 * up * wk, pr);             // prone: legs back, crawl kick
       L.th.rotation.x = th; L.sh.rotation.x = sh; L.th.rotation.z = L.s * 0.12 * pr;
     }
+    if(b.seated)for(const leg of b.legs){
+      leg.th.rotation.x=-1.25;
+      leg.sh.rotation.x=1.3;
+    }
     b.drop = lerp(0.26, 0.49, still) * cr * (1 - air) + 0.06 * land;                        // hips go down
-    b.bob = 0.9 * (1 - Math.cos(A * Math.abs(Math.sin(b.ph)))) * (1 - pr) * (1 - air);
+    b.bob = 0.28 * (1 - Math.cos(A * Math.abs(Math.sin(b.ph)))) * (1 - pr) * (1 - air);
     b.root.rotation.x = 0.07 * run + 0.15 * cr * (1 - still) + 0.1 * land;                  // body lean
     const aimT = (b.state === "combat" || b.state === "search" || pr > 0.5) ? 1 : 0;
     b.aim += (aimT - b.aim) * Math.min(1, dt * 5);
-    const sway = Math.sin(b.ph), pitch = (1 - b.aim) * 0.55 + 0.04 * sway * wk * (1 - pr) - 1.4 * pr, gy = 0.015 * Math.cos(2 * b.ph) * wk;
-    b.gun.position.set(GP[0], GP[1] + gy, GP[2]); b.gun.rotation.x = pitch;
-    const c = Math.cos(pitch), s = Math.sin(pitch);
-    const grip = (ry, rz) => [GP[0], GP[1] + gy + ry * c - rz * s, GP[2] + ry * s + rz * c];
-    const right = grip(-0.07, 0.03), gl = grip(-0.03, 0.30), rel = [-0.29, 0.93, 0.03 + 0.24 * sway * wk];
-    const left = [rel[0] + (gl[0] - rel[0]) * b.aim, rel[1] + (gl[1] - rel[1]) * b.aim, rel[2] + (gl[2] - rel[2]) * b.aim];
+    const sway=Math.sin(b.ph), breath=Math.sin(b.t*2.2)*still;
+    const raise=b.aim*(1-pr);
+    const pitch=.42*(1-b.aim)+.045*sway*wk*(1-pr)-1.4*pr-b.root.rotation.x;
+    const gy=.108+.184*raise+.014*Math.cos(2*b.ph)*wk+.006*breath;
+    const gx=GP[0]-.058*raise, gz=GP[2]+.091-.027*raise;
+    b.gun.position.set(gx,GP[1]+gy,gz);
+    b.gun.rotation.x=pitch;
+    b.head.rotation.z=.12*raise;
+    b.head.position.y=-.024*raise+.004*breath;
+    b.head.position.x=.023*raise;
+    const c=Math.cos(pitch), s=Math.sin(pitch);
+    const grip=(ry,rz)=>[gx,GP[1]+gy+ry*c-rz*s,gz+ry*s+rz*c];
+    const right=grip(-.07,.03), left=grip(-.022,.296);
     for (const a of b.arms) {
       const free = [a.s*.29, .89 + .18*run, .06 + .16*run - a.s*.27*sway*wk];
-      armTo(a, b.hasGun ? (a.s > 0 ? right : left) : free);
+      const hand=b.hasGun ? (a.s>0 ? right : left) : free;
+      armTo(a,b.bike || b.seated ? [a.s*.31,1.13,.48] : hand);
     }
   }
 
@@ -531,6 +612,7 @@ Game.bots = (function () {
     b.y = Game.world.heightAt(b.x, b.z);
     b.root.rotation.set(0, b.yaw, 0); b.root.position.set(b.x, b.y, b.z);
     Game.bike.release(bk);
+    b.gun.setEnabled(b.hasGun);
     b.state = "patrol"; b.wp = null; b.wait = 0.3; b.stuck = 0; b.driver = false;
   }
   function rideStep(b, dt) {                                              // the bot's driving brain: steer to the enemy base, avoid obstacles

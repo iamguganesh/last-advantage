@@ -36,8 +36,18 @@ const assert = require("node:assert/strict");
     assert.equal(await host.evaluate(() => Game.teams.role), "B");
     assert.equal(await guest.evaluate(() => Game.teams.role), "A");
     await host.waitForFunction(() => Game.bots.list[0].remote);
-    await guest.evaluate(() => Game.player.toggleBike());
+    await guest.evaluate(() => {
+      const p=document.getElementById("preset");
+      p.value="low";p.dispatchEvent(new Event("change"));
+      Game.ui.input.aim=true;
+    });
+    await host.waitForFunction(()=>Game.bots.list[0].aim>.5);
+    await guest.evaluate(() => {
+      Game.ui.input.aim=false;
+      Game.player.toggleBike();
+    });
     await guest.waitForFunction(()=>!!Game.bike.riding);
+    await host.waitForFunction(()=>Game.bots.list[0].seated);
     const start=await host.evaluate(()=>Game.bike.list.find(b=>b.remoteSlot===1).s.x);
     await guest.keyboard.down("w");
     await host.waitForFunction(x=>Math.abs(Game.bike.list.find(b=>b.remoteSlot===1).s.x-x)>.15,start);

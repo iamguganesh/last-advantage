@@ -28,6 +28,34 @@ with the left stick, hold GAS or BOOST, and drag on the right to look.
 Hold BRAKE to slow down and reverse. REAR brakes without reversing.
 Tap EXIT to get off. On a keyboard use WASD, Shift and Space.
 
+DISPLAY AND CONTROLS
+--------------------
+Open SETTINGS on the deployment screen. Auto selects the device tier.
+Manual presets set the maximum image size and nearby ground detail.
+Low keeps contact shadows and turns off the sun shadow pass. The other
+presets keep sun shadows. The game can still lower resolution if frames
+take too long. These settings do not change room layout or collisions.
+
+    Low           0.36 megapixels
+    Balanced      0.66 megapixels
+    High          1.20 megapixels
+    Ultra         2.10 megapixels
+    Cinematic     3.80 megapixels
+
+Start with Auto. Choose Balanced if the phone gets hot or feels slow.
+Higher settings can render more pixels than the screen displays.
+The device still determines model complexity and shadow map size.
+
+Look sensitivity ranges from 40 to 200 percent. Bigger action buttons
+increases the size of the lower touch controls. Preferences are stored
+locally where supported. Gyroscope aiming is opt-in per session and
+requires device motion support, a secure context and any permissions
+requested by the browser. It assists only while aiming on foot.
+
+Use AIM or hold the right mouse button to look through the rifle sight.
+Blue bands and tan uniforms identify Team A. Red bands and olive uniforms
+identify Team B. Shared rooms replicate aiming and seated riding poses.
+
 PLAYABLE
 --------
 * Solo rounds assign the player a random team. Eliminate the opposing team to win.
@@ -147,6 +175,7 @@ The full-room test opens 25 isolated Chromium clients using Babylon's
 NullEngine. Allow several minutes and ample RAM. The test checks slots,
 team sizes, overflow rejection, movement, replicated structural damage,
 round reset and disconnect handling. The emulated mobile check uses a
-fixed camera, counts active meshes and indices, and exercises simultaneous
-steering and throttle, braking, reversing, boost, exit and flight controls. For production testing
-measure FPS, temperature and network latency on real phones and networks.
+fixed camera and counts active meshes and indices. It checks all five
+manual presets, sensitivity, large buttons, sight alignment, recoil and simultaneous
+steering and throttle, braking, reversing, boost, exit and flight controls.
+For production testing measure FPS, temperature and network latency on real phones and networks.

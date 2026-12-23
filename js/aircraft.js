@@ -72,6 +72,10 @@ Game.aircraft = (() => {
       }
       BABYLON.VertexData.ComputeNormals(positions, indices, normals);
       Object.assign(data, { positions, indices, normals });
+      // Stable panel UVs on both horizontal wings and vertical fins.
+      const uv=[];
+      for(let i=0;i<positions.length;i+=3)uv.push((positions[i]+positions[i+1])*.48,positions[i+2]*.48);
+      data.uvs=uv;
       data.applyToMesh(mesh);
       mesh.convertToFlatShadedMesh();
       part(mesh, color, 0, 0, 0);
@@ -90,6 +94,20 @@ Game.aircraft = (() => {
           ...a,
         ),
     });
+    // Bake fixed parts by finish before placing the airframe. Moving blades stay independent.
+    const batches=new Map();
+    for(const m of root.getChildMeshes(true)){
+      if(!batches.has(m.material))batches.set(m.material,[]);
+      batches.get(m.material).push(m);
+    }
+    for(const [material,group] of batches){
+      if(group.length<2)continue;
+      const md=group[0].metadata;
+      const merged=BABYLON.Mesh.MergeMeshes(group,true,true);
+      merged.parent=root;merged.material=material;
+      merged.name="airframe_"+material.name;
+      merged.metadata=md;merged.isPickable=true;
+    }
     root.position = p;
     root.rotation.y = heading;
     for (const m of root.getChildMeshes()) m.computeWorldMatrix(true);
@@ -140,6 +158,32 @@ Game.aircraft = (() => {
       mat.specularColor.setAll(name === "glass" ? 0.8 : 0.15);
       if (name === "heat" || name === "rocket") mat.emissiveColor.set(0.9, 0.3, 0.04);
     }
+    const panels=new BABYLON.DynamicTexture("aircraft panels",512,s,true);
+    const ctx=panels.getContext(), rand=Game.utils.rng(718);
+    ctx.fillStyle="#eaeaea";ctx.fillRect(0,0,512,512);
+    for(let i=0;i<8500;i++){
+      ctx.fillStyle=rand()<.5?"#2526211a":"#ffffff60";
+      ctx.fillRect(rand()*512,rand()*512,rand()*5,2);
+    }
+    for(let i=0;i<4;i++){
+      ctx.save();ctx.translate(256,256);ctx.rotate(i*Math.PI/2);ctx.translate(-256,-256);
+      for(const h of [0,128]){
+        ctx.fillStyle="#393a3d88";ctx.fillRect(0,h,512,1);
+        ctx.fillStyle="#ffffff";ctx.fillRect(0,h+1,512,1);
+        ctx.fillStyle="#44464677";
+        for(let j=6;j<512;j+=14)ctx.fillRect(j,h+4,2,2);
+      }
+      ctx.restore();
+    }
+    panels.update();panels.anisotropicFilteringLevel=4;
+    mats.olive.diffuseTexture=mats.grey.diffuseTexture=panels;
+    mats.olive.diffuseColor.set(.39,.43,.31);
+    mats.grey.diffuseColor.set(.59,.64,.67);
+    const reflection=Game.surfaces.texture(s,"sky.jpg");
+    reflection.coordinatesMode=BABYLON.Texture.SPHERICAL_MODE;
+    reflection.level=.37;
+    mats.glass.reflectionTexture=reflection;
+    mats.glass.specularPower=88;
     hud = document.createElement("div");
     hud.style.cssText =
       "position:fixed;top:16%;left:50%;transform:translateX(-50%);color:#fff4c7;background:#101811cf;padding:7px 12px;text-align:center;font:bold 12px monospace;pointer-events:none;white-space:pre-line;z-index:8";
@@ -422,6 +466,8 @@ Game.aircraft = (() => {
   function update(dt) {
     dt = Math.min(0.06, dt);
     hud.hidden = button.hidden = true;
+    mats.heat.emissiveColor.setAll(0);
+    if(air.running)mats.heat.emissiveColor.set(.88,.28,.04);
     if (!Game.player.active) return;
     if (Game.network.guest) {
       if (air.running) {
