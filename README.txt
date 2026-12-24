@@ -90,11 +90,15 @@ requires device motion support, a secure context and any permissions
 requested by the browser. It assists only while aiming on foot.
 
 Use AIM or hold the right mouse button to look through the rifle sight.
+Short bursts limit muzzle rise and dispersion. Crouch or use the optic
+to steady the rifle. The action cycles and cases eject on each shot.
 Blue bands and tan uniforms identify Team A. Red bands and olive uniforms
 identify Team B. Shared rooms replicate aiming and seated riding poses.
 
 DESERT DETAIL AND STREAMING
 ---------------------------
+Sandbag posts provide cover at the canyon depot, airfield and summit.
+Their overhead camouflage nets allow shots to pass through.
 The canyon camp has canvas window covers, straps and water cans. Dry
 grass and agaves grow in clusters around the camp and across open ground.
 The plants and camp accessories are scenery. No trees are required.

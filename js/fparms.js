@@ -19,6 +19,40 @@ Game.fparms = (function () {
   const ph = { uw: 0, us: 0, aw: 0, as: 0 };                   // each state's own phase (advances with its frequency and your speed)
   let panel = null;
   let kickV = 0, sight = 0;
+  // Moving action and coated sight share the same local frame as the rifle.
+  let action, recoil=0, roll=0, cycle=1;
+  function fittings(){
+    const B=BABYLON,M=B.MeshBuilder;
+    const optic=new B.StandardMaterial("coated sight",scene);
+    optic.diffuseColor.set(.08,.23,.26);
+    optic.emissiveColor.set(.03,.12,.15);
+    optic.specularColor.setAll(.25);
+    optic.alpha=.125; optic.backFaceCulling=false;
+    const glass=M.CreateDisc("Rook.Lens",{radius:.032,tessellation:32},scene);
+    glass.position.set(0,.226,.052);
+    glass.material=optic;
+    const trim=[];
+    for(const s of [-1,1]){
+      for(let j=0;j<12;j++){
+        const a=j*Math.PI/6;
+        const rib=M.CreateBox("knurl",{width:.012,height:.0025,depth:.003},scene);
+        rib.position.set(s*.048,.226+.014*Math.cos(a),.038+.014*Math.sin(a));
+        rib.rotation.x=a;trim.push(rib);
+      }
+      // Receiver protection rails, with a hood over the reciprocating bolt.
+      const rail=M.CreateBox("guard",{width:.006,height:.007,depth:.102},scene);
+      rail.position.set(s*.032,.141,.05);trim.push(rail);
+    }
+    const hardware=B.Mesh.MergeMeshes(trim,true,true);
+    hardware.name="Rook.Hardware";hardware.material=mats.hard;
+    action=M.CreateBox("Rook.Action",{width:.067,height:.013,depth:.047},scene);
+    action.material=mats.gun;
+    action.position.set(0,.129,.038);
+    for(const part of [hardware,action,glass]){
+      part.parent=vm;part.isPickable=false;part.renderingGroupId=1;
+    }
+  }
+
 
   // ====== PUBLIC TUNING VALUES (edit here, or live with the T panel / console: Game.fparms.params) ======
   //   frequency = speed of the motion (radians per second)     amplitude = overall intensity (1 = as designed)
@@ -318,6 +352,7 @@ Game.fparms = (function () {
     ARMED_HANDS.forEach((H) => buildArm(H, vm));
     freeArms = FREE_HANDS.map((H) => buildArm(H, vmFree));
     buildGun();
+    fittings();
     vm.setEnabled(false); vmFree.setEnabled(false);
     window.addEventListener("keydown", (e) => {
       if (!shown) return;
@@ -327,9 +362,13 @@ Game.fparms = (function () {
   }
 
   function attach(cam) { vm.parent = cam; vmFree.parent = cam; shown = true; }
-  function detach() { sight=kickV=0; vm.setEnabled(false); vmFree.setEnabled(false); shown = false; if (panel) panel.style.display = "none"; }
+  function detach() { cycle=1; roll=recoil=sight=kickV=0; vm.setEnabled(false); vmFree.setEnabled(false); shown = false; if (panel) panel.style.display = "none"; }
   function setArmed(on) { armed = !!on; }
-  function kick() { kickV = 1; }
+  function kick(strength=1,side=0) {
+    cycle=0;
+    kickV=Math.min(75,kickV+strength*60);
+    roll+=side*.019;
+  }
   function isArmed() { return armed; }
 
   // ---------- the four motion states ----------
@@ -381,8 +420,18 @@ Game.fparms = (function () {
     y += (-GUN.y-.111-y)*alignment;
     z += (.375-z)*alignment;
     rx *= 1-alignment; ry *= 1-alignment; rz *= 1-alignment;
-    kickV *= Math.exp(-14 * dt);
-    z -= kickV * .04; y += kickV * .004; rx -= kickV * .038;
+    // Exact damped spring response keeps recovery stable on slower phones.
+    const decay=Math.exp(-18*dt),c=Math.cos(25*dt),s=Math.sin(25*dt);
+    const previous=recoil;
+    recoil=decay*(previous*c+(kickV+18*previous)*s/25);
+    kickV=decay*(kickV*c-(949*previous+18*kickV)*s/25);
+    roll*=Math.exp(-13*dt);
+    z-=recoil*.041; y+=recoil*.005; rx-=recoil*.045; rz+=roll;
+    cycle=Math.min(1,cycle+dt/.098);
+    action.position.z=.038-.058*Math.sin(Math.PI*cycle);
+    // A short shoulder transition when lifting from low ready.
+    rz-=.095*Math.sin(Math.PI*alignment);
+    y-=.016*Math.sin(Math.PI*alignment);
 // holstered: lowered out of view
     vm.position.set(x, y, z); vm.rotation.set(rx, ry, rz);
     vm.setEnabled(equip > 0.002);

@@ -168,7 +168,99 @@ Game.basin=(()=>{
       if(Math.hypot(x-330,z-490)>165)yard(x,z,6);
     }
   }
+  // Cut camouflage netting stretched between uprights, with a staggered
+  // sandbag parapet. Merge the cloth and masonry separately for collision.
+  function checkpoints(scene){
+    const B=BABYLON,M=B.MeshBuilder,W=Game.world,rand=U.rng(445);
+    const net=new B.DynamicTexture("cut netting",256,scene,true);
+    const c=net.getContext();
+    c.fillStyle="#544d38";c.fillRect(0,0,256,256);
+    for(let i=0;i<620;i++){
+      c.fillStyle=["#93815b","#393f2e","#736843","#b19e73"][i%4];
+      c.fillRect(rand()*256,rand()*256,rand()*22,rand()*13);
+    }
+    c.globalCompositeOperation="destination-out";
+    for(let j=0;j<16;j++)for(let i=0;i<16;i++){
+      c.beginPath();c.ellipse(i*16+8,j*16+8,5+rand()*3,3+rand()*3,rand()*3,0,Math.PI*2);c.fill();
+    }
+    net.hasAlpha=true;net.uScale=3;net.vScale=2;net.update();
+    const fabric=new B.StandardMaterial("scrim",scene);
+    fabric.diffuseTexture=net;fabric.backFaceCulling=false;fabric.twoSidedLighting=true;
+    fabric.transparencyMode=B.Material.MATERIAL_ALPHATEST;fabric.specularColor.setAll(0);
+    const canvas=new B.StandardMaterial("hessian",scene);
+    canvas.bumpTexture=Game.surfaces.texture(scene,"weave.webp",2,1);
+    canvas.bumpTexture.level=.42;
+    canvas.diffuseTexture=Game.surfaces.texture(scene,"rough_plaster_03_diff.webp");
+    canvas.diffuseTexture.level=1.17;canvas.specularColor.setAll(.018);
+    const signed=t=>Math.sign(t)*Math.abs(t)**.56;
+    for(const [anchor,dx,dz,yaw,label] of [
+      [W.teamASpawn,8,18,.53,"B2   /   DEPOT"],
+      [W.teamBBase,-31,16,-1.12,"G9   /   SUMMIT"],
+      [W.summit,21,5,1.39,"G9   /   FLIGHT"]
+    ]){
+      const x=anchor.x+dx,z=anchor.z+dz,root=new B.TransformNode("field station",scene);
+      root.position.set(x,W.heightAt(x,z),z);root.rotation.y=yaw;
+      const parts=[];
+      function tint(m,v){
+        const colors=[];
+        for(let i=0;i<m.getTotalVertices();i++)colors.push(v,v*.87,v*.64,1);
+        m.setVerticesData("color",colors);parts.push(m);
+      }
+      for(let j=0;j<5;j++)for(let i=0;i<7-(j%2);i++){
+        const m=M.CreateSphere("sack",{segments:3},scene);
+        const p=m.getVerticesData("position");
+        for(let k=0;k<p.length;k+=3){
+          const end=Math.abs(p[k]*2);
+          p[k]=.403*signed(2*p[k]);
+          p[k+1]=.134*signed(2*p[k+1])*(1-.4*end**6);
+          p[k+2]=.226*signed(2*p[k+2])+.009*Math.sin(p[k]*41);
+        }
+        m.setVerticesData("position",p);m.createNormals();
+        m.position.set((i-3+.5*(j%2))*.74,.084+j*.204,-1.88+rand()*.07);
+        m.rotation.set(rand()*.13,rand()*.12-.06,rand()*.06-.03);
+        tint(m,.53+rand()*.23);
+      }
+      for(const a of [-3,3])for(const b of [-2,2]){
+        const pole=M.CreateCylinder("upright",{height:3.73,diameter:.087,tessellation:8},scene);
+        pole.position.set(a,1.8,b);tint(pole,.26);
+        const collar=M.CreateCylinder("band",{height:.19,diameter:.11,tessellation:8},scene);
+        collar.position.set(a,3.29,b);tint(collar,.7);
+      }
+      const wall=B.Mesh.MergeMeshes(parts,true,true);
+      wall.name="sandbag post";wall.material=canvas;wall.checkCollisions=true;
+      const pathArray=[];
+      for(let j=0;j<=16;j++){
+        const row=[];
+        for(let i=0;i<=22;i++){
+          const u=i/11-1,v=j/8-1;
+          const sag=.56*(1-u*u)+.29*(1-v*v);
+          row.push(new B.Vector3(3.1*u,3.47-sag+.084*Math.sin(i*2.3+j*.51)+rand()*.05,2.12*v));
+        }
+        pathArray.push(row);
+      }
+      const roof=M.CreateRibbon("shade sail",{pathArray},scene);
+      roof.material=fabric;roof.isPickable=false;
+      for(const m of [wall,roof]){
+        m.parent=root;m.metadata={castShadow:true};m.receiveShadows=true;m.freezeWorldMatrix();
+      }
+      const board=M.CreateBox("sector plate",{width:2.65,height:.58,depth:.05},scene);
+      board.parent=root;board.position.set(-1.67,2.45,-2.09);
+      const plate=new B.DynamicTexture(label,{width:512,height:112},scene,true);
+      const ctx=plate.getContext();
+      ctx.fillStyle="#252d2c";ctx.fillRect(0,0,512,112);
+      ctx.strokeStyle=ctx.fillStyle="#eac57d";ctx.lineWidth=5;ctx.strokeRect(8,8,496,96);
+      ctx.font="bold 51px monospace";ctx.textAlign="center";ctx.fillText(label,256,75);
+      for(let i=0;i<3400;i++){
+        ctx.fillStyle=i%2?"#13111180":"#bbb29366";ctx.fillRect(rand()*512,rand()*112,rand()*5,1);
+      }
+      plate.update();
+      board.material=new B.StandardMaterial("painted aluminium",scene);
+      board.material.diffuseTexture=plate;board.material.emissiveColor.setAll(.26);board.material.specularColor.setAll(.09);
+      board.isPickable=false;board.freezeWorldMatrix();
+    }
+  }
   function init(scene){
+    checkpoints(scene);
     const N=Game.device.tier==="low"?768:1024;
     const W=Game.world,metres=Game.config.map.size/N,half=Game.config.map.half;
     const atlas=new BABYLON.DynamicTexture("basin tint",N,scene,true);

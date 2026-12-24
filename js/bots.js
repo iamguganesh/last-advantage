@@ -63,6 +63,11 @@ Game.bots = (function () {
       ctx.fillStyle="#ffffff16";ctx.fillRect(0,i,512,1);
     }
     ctx.fillStyle="#fff";ctx.fillRect(432,432,80,80);
+    // Reserve a narrow strip of the unused atlas for the stitched chest tape.
+    ctx.fillStyle="#292820";ctx.fillRect(268,436,154,52);
+    ctx.strokeStyle="#af9a72";ctx.setLineDash([3,2]);ctx.strokeRect(271,439,148,46);
+    ctx.fillStyle="#f2dfb2";ctx.font="bold 31px monospace";
+    ctx.textAlign="center";ctx.fillText(team==="A" ? "DUST 02" : "ROOK 09",345,473);
     tex.update();tex.anisotropicFilteringLevel=4;
     const mat=new BABYLON.StandardMaterial("kit"+team,scene);
     mat.diffuseTexture=tex;mat.specularColor.setAll(.036);
@@ -111,23 +116,56 @@ Game.bots = (function () {
     const DARK = [0.08, 0.08, 0.09], BOOT = [0.10, 0.09, 0.08], GUN = [0.10, 0.10, 0.11], POLY = [0.17, 0.17, 0.16], PACK = [.51,.48,.4];
     const RED = [0.70, 0.10, 0.08], HELMET = [.76,.76,.74], LENS = [0.05, 0.11, 0.13];
 
-    // legs: thigh (pivot at the hip) and shin + boot (pivot at the knee)
-    for (const s of [1, -1]) {
-      const hip = [s * 0.10, 0.96, 0], knee = [s * 0.11, 0.53, 0.07], ank = [s * 0.10, 0.12, 0];
-      seg("thigh" + s, SUIT, hip, knee, 0.10, 0.066, CAMO);
-      ball("thigh" + s, SUIT, 0.15, 1, 2.3, 1.1, s * 0.107, 0.76, 0.04, CAMO);           // thigh muscle
-      ball("thigh" + s, SUIT, 0.13, 1, 1, 1, knee[0], knee[1], knee[2], CAMO);
-      ball("thigh" + s, VEST, 0.15, 1, 1.1, 0.55, s * 0.11, 0.54, 0.13);                 // knee pad
-      seg("shin" + s, SUIT, knee, ank, 0.066, 0.048, CAMO);
-      ball("shin" + s, SUIT, 0.12, 1, 2.1, 1.05, s * 0.105, 0.37, 0.02, CAMO);           // calf
-      seg("shin" + s, BOOT, [s * 0.10, 0.06, 0], [s * 0.10, 0.25, 0.01], 0.064, 0.056);  // boot shaft
-      ball("shin" + s, BOOT, 0.13, 0.9, 0.75, 2.1, s * 0.10, 0.065, 0.085);              // boot foot (rounded toe)
-      box("shin" + s, DARK, 0.12, 0.03, 0.29, s * 0.10, 0.015, 0.08);                    // sole
+    // Contour the fabric around the body. Each row gives height, radii,
+    // centre depth and seam shading. Share one UV seam down the back.
+    function shell(group,material,x,rows,power=.78,steps=12){
+      const positions=[],indices=[],uvs=[],normals=[],colors=[];
+      const signed=v=>Math.sign(v)*Math.abs(v)**power;
+      const fabric=material===SUIT || material===HELMET;
+      rows.forEach(([y,w,d,z,tone=1],i)=>{
+        for(let j=0;j<=steps;j++){
+          const a=2*Math.PI*(j/steps-.5),u=signed(Math.sin(a)),v=signed(Math.cos(a));
+          const fold=1+.022*Math.sin(4*a+i*.84);
+          positions.push(x+w*u*fold,y,z+d*v*fold);
+          const light=tone*(1-.12*Math.abs(u));
+          colors.push(material[0]*light,material[1]*light,material[2]*light,1);
+          uvs.push((fabric ? .012 : .515)+.466*j/steps,.23+.74*(y-rows[0][0])/(rows.at(-1)[0]-rows[0][0]));
+          if(i&&j){
+            const n=i*(steps+1)+j,k=n-steps-1;
+            indices.push(k-1,n-1,k,k,n-1,n);
+          }
+        }
+      });
+      BABYLON.VertexData.ComputeNormals(positions,indices,normals);
+      const m=new BABYLON.Mesh(group+" seam",scene);
+      Object.assign(new BABYLON.VertexData(),{positions,indices,uvs,normals,colors}).applyToMesh(m);
+      (G[group]??=[]).push(m);
     }
-    // body (one-piece suit)
-    ball("uni", SUIT, 0.32, 1.1, 0.72, 0.78, 0, 0.98, 0, CAMO);                          // pelvis
-    seg("uni", SUIT, [0, 0.98, 0], [0, 1.24, 0.005], 0.14, 0.165, CAMO);                 // waist
-    ball("uni", SUIT, 0.38, 1.08, 1.22, 0.66, 0, 1.32, 0.01, CAMO);                      // chest
+    for(const s of [-1,1]){
+      const thigh="thigh"+s,shin="shin"+s,x=s*.107;
+      shell(thigh,SUIT,x,[
+        [.47,.026,.025,.07,.64],[.51,.071,.077,.069],[.55,.078,.08,.068],
+        [.592,.075,.079,.06,.72],[.61,.087,.09,.057],[.635,.081,.088,.053,.79],
+        [.69,.097,.102,.042],[.82,.104,.115,.022],[.904,.1,.108,.005],[.978,.083,.082,0]]);
+      shell(shin,SUIT,x,[
+        [.16,.048,.046,.005],[.216,.061,.063,0,.68],[.235,.078,.07,.002],
+        [.25,.07,.065,.001,.78],[.274,.079,.073,.004],[.33,.072,.073,.01],
+        [.395,.076,.081,.02],[.468,.067,.074,.05,.74],[.524,.068,.07,.07]]);
+      shell(thigh,VEST,x,[[.474,.035,.013,.13],[.5,.063,.026,.14],[.557,.068,.029,.145],
+        [.59,.046,.02,.135],[.605,.025,.008,.126]],.63,8);
+      box(thigh,PACK,.04,.153,.134,s*.202,.772,.027);
+      box(thigh,STRAP,.046,.043,.142,s*.205,.824,.03);
+      box(thigh,VEST,.009,.057,.031,s*.231,.806,.032);
+      shell(shin,BOOT,x,[[.016,.058,.139,.077],[.061,.064,.144,.078],
+        [.093,.063,.125,.061],[.137,.061,.079,.016],[.19,.059,.067,.003],
+        [.207,.065,.068,.003],[.22,.058,.059,0]],.65,10);
+      box(shin,DARK,.12,.032,.285,x,.016,.078);
+      for(let k=0;k<4;k++)box(shin,STRAP,.078,.009,.013,x,.115+.021*k,.115-.014*k,.3);
+    }
+    shell("uni",SUIT,0,[[.871,.152,.115,0],[.935,.194,.134,0],[1.04,.18,.12,0],
+      [1.09,.166,.119,0,.68],[1.124,.185,.129,0],[1.151,.173,.121,0,.75],
+      [1.29,.202,.135,.004],[1.412,.218,.139,.01],[1.48,.204,.105,0],
+      [1.54,.091,.076,0]],.74,16);
     seg("uni", MASK, [0, 1.48, 0], [0, 1.61, 0.015], 0.058, 0.052);                      // neck (balaclava)
     for (const s of [1, -1]) {
       ball("uni", SUIT, 0.16, 1.02, .91, 1, s * 0.222, 1.455, 0, CAMO);                    // shoulder
@@ -152,9 +190,6 @@ Game.bots = (function () {
       box("gear",DARK,.052,.029,.054,x,1.445,.134);
       box("gear",STRAP,.041,.014,.06,x,1.445,.134);
       box("gear",STRAP,.048,.31,.03,x*.82,1.298,-.27);
-      box("thigh"+s,PACK,.054,.137,.14,s*.186,.726,.039);
-      box("thigh"+s,STRAP,.062,.033,.15,s*.186,.761,.039);
-      for(let i=0;i<4;i++)box("shin"+s,STRAP,.081,.009,.016,.1*s,.114+.024*i,.062);
     }
     for(let i=0;i<3;i++)box("gear",STRAP,.24,.013,.01,0,1.24+.064*i,-.277);
     for(let j=0;j<4;j++)box("gear",STRAP,.246,.017,.012,0,1.31+j*.035,.175);
@@ -162,11 +197,18 @@ Game.bots = (function () {
       box("gear",STRAP,.085,.044,.012,x,1.237,.227);
       box("gear",VEST,.019,.065,.012,x,1.218,.235);
     }
+    const patch=MB.CreatePlane("call sign",{width:.168,height:.053},scene);
+    patch.rotation.y=Math.PI;
+    patch.position.set(0,1.415,.187);
+    patch.setVerticesData(VB.UVKind,[.523,.047,.824,.047,.824,.148,.523,.148]);
+    patch.setVerticesData(VB.ColorKind,Array(16).fill(1));
+    G.gear.push(patch);
     // arm bones: upper arm (shoulder -> elbow), forearm + glove (elbow -> hand)
     zseg("upper", SUIT, L1, 0.06, 0.047, CAMO);
     ball("upper", SUIT, 0.10, 1, 1, 2.0, 0, 0, L1 * 0.45, CAMO);                         // bicep
     ball("upper", VEST, 0.105, 1, 1, 0.9, 0, 0, L1);                                     // elbow pad
     cyl("upper", RED, .136,.067,0,0,.115,Math.PI/2);                                   // team armband
+    for(const z of [.081,.149])cyl("upper",STRAP,.137,.008,0,0,z,Math.PI/2);
     zseg("fore", SUIT, L2, 0.05, 0.038, CAMO);
     ball("fore", SUIT, 0.095, 1, 1, 2.1, 0, 0, 0.10, CAMO);                              // forearm
     ball("fore", MASK, 0.10, 0.95, 0.85, 1.3, 0, 0, L2);                                 // glove
@@ -225,7 +267,28 @@ Game.bots = (function () {
       cyl("head",DARK,.074,.04,side*.104,1.66,-.006,0,Math.PI/2);
       seg("head",STRAP,[side*.096,1.65,.018],[side*.055,1.56,.066],.009,.008);
     }
-    ball("head",HELMET,.259,1,.68,1.1,0,1.761,-.012,CAMO);
+    shell("head",HELMET,0,[
+      [1.703,.121,.14,-.004,.64],[1.719,.126,.146,-.006],[1.745,.125,.14,-.009],
+      [1.784,.115,.131,-.011],[1.815,.091,.104,-.014],[1.837,.053,.07,-.017],
+      [1.844,0,0,-.017]],.85,18);
+    // Layered ear protection, accessory rails and helmet mounting bracket.
+    for(const s of [-1,1]){
+      cyl("head",STRAP,.061,.013,s*.126,1.657,-.008,0,Math.PI/2);
+      cyl("head",DARK,.037,.015,s*.133,1.657,-.008,0,Math.PI/2);
+      for(let j=0;j<3;j++)box("head",PACK,.008,.01,.016,s*.137,1.736,.029-.024*j);
+      seg("head",STRAP,[s*.105,1.76,.052],[s*.046,1.815,.079],.008,.008);
+    }
+    box("head",STRAP,.039,.033,.012,0,1.751,.139);
+    box("head",MASK,.022,.02,.006,0,1.751,.146);
+    shell("gear",PACK,0,[[1.465,.144,.134,.003,.6],[1.49,.152,.139,0],
+      [1.503,.134,.129,0,.7],[1.521,.138,.127,0],[1.55,.109,.104,0,.73],
+      [1.563,.098,.096,0]],.87,14);
+    // Alternate face wrap for operators. Keep the head hit volume attached to its pivot.
+    shell("wrap",STRAP,0,[[1.524,.087,.088,.008],[1.55,.097,.102,.009],
+      [1.57,.091,.106,.013,.72],[1.583,.095,.108,.012],[1.604,.085,.112,.016,.82],
+      [1.627,.087,.116,.017],[1.649,.082,.109,.014]],.9,16);
+    for(let j=-2;j<=2;j++)box("wrap",DARK,.004,.018,.007,j*.009,1.617,.131);
+
     ball("head",STRAP,.25,1,.12,1.16,0,1.711,.006);
     box("head",DARK,.054,.048,.034,0,1.751,.121);
 
@@ -252,6 +315,11 @@ Game.bots = (function () {
       return m;
     };
     tmpl = { uni: done("uni"), gear: done("gear"), head: done("head"), gun: done("gun", GP), upper: done("upper"), fore: done("fore") };
+    const wrap=done("wrap");
+    tmpl.masked=BABYLON.Mesh.MergeMeshes([tmpl.head,wrap],false,true);
+    tmpl.masked.material=mat;
+    tmpl.masked.setEnabled(false);
+    wrap.dispose();
     tmpl.blueArm = tmpl.upper.clone("blueArm");
     tmpl.blueArm.makeGeometryUnique();
     const blue = tmpl.blueArm.getVerticesData(VB.ColorKind);
@@ -276,7 +344,7 @@ Game.bots = (function () {
       m.metadata = { bot: true, soldier:b, onHit: (dmg, pt) => hit(b, dmg * (isHead ? 2 : 1), pt) };
       b.meshes.push(m); return m;
     };
-    add("uni",root);add("gear",root);b.head=add("head",root,true);
+    add("uni",root);add("gear",root);b.head=add(team==="B" || i%3===0 ? "masked" : "head",root,true);
     b.head.setPivotPoint(new BABYLON.Vector3(0,1.55,0));
     b.gun = add("gun", root);
     Game.armory.equip(b.gun);
@@ -493,6 +561,7 @@ Game.bots = (function () {
     if (!hitIt) { const s = 1.5 + rand() * 2.5; ex += (rand() - 0.5) * 2 * s; ey += (rand() - 0.3) * s; ez += (rand() - 0.5) * 2 * s; }
     Game.audio.sound("shot",new BABYLON.Vector3(mx,my,mz));
     b.ammo--;
+    b.kick=1;
     tracer(mx, my, mz, ex, ey, ez);
     noise({ x: b.x, z: b.z }, 90, b.team);                                // bots hear each other's shots
     if (hitIt) {
@@ -589,9 +658,10 @@ Game.bots = (function () {
     b.aim += (aimT - b.aim) * Math.min(1, dt * 5);
     const sway=Math.sin(b.ph), breath=Math.sin(b.t*2.2)*still;
     const raise=b.aim*(1-pr);
-    const pitch=.42*(1-b.aim)+.045*sway*wk*(1-pr)-1.4*pr-b.root.rotation.x;
+    b.kick=(b.kick||0)*Math.exp(-13*dt);
+    const pitch=-.078*b.kick+.42*(1-b.aim)+.045*sway*wk*(1-pr)-1.4*pr-b.root.rotation.x;
     const gy=.108+.184*raise+.014*Math.cos(2*b.ph)*wk+.006*breath;
-    const gx=GP[0]-.058*raise+.026*sway*upright*(1-raise), gz=GP[2]+.091-.027*raise;
+    const gx=GP[0]-.058*raise+.026*sway*upright*(1-raise), gz=GP[2]+.091-.027*raise-.042*b.kick;
     b.gun.position.set(gx,GP[1]+gy,gz);
     b.gun.rotation.x=pitch;
     b.head.rotation.z=.12*raise;

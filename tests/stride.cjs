@@ -42,17 +42,31 @@ const assert=require("node:assert/strict");
       player.jump();
       let impact=0;
       for(let i=0;i<60;i++)impact=Math.max(impact,advance(1).impact);
+      const countCases=()=>scene.meshes.filter(m=>m.name==="spent case"&&m.isEnabled()).length;
+      const ready=Game.weapons.status().ammo;
+      input.fire=true;
+      Game.weapons.update(.016);
+      input.fire=false;
+      Game.fparms.update(.038);
+      const action=scene.getMeshByName("Rook.Action");
+      const ejected=countCases()===1 && action.position.z<0 && Game.weapons.status().ammo===ready-1;
+      for(let i=0;i<48;i++){Game.weapons.update(1/60);Game.fparms.update(1/60);}
+      const recovered=countCases()===0 && Math.abs(action.position.z-.038)<.0001;
+      const cover=scene.meshes.filter(m=>m.name==="sandbag post" && m.checkCollisions).length;
+      const kit=Game.bots.list.every(b=>b.head.metadata.soldier===b &&
+        b.legs.every(l=>l.sh.getTotalVertices()>50 && l.th.getTotalVertices()>50));
       const s=world.summit;
       camera.position.copyFrom(aircraft.position);
       const boarded=aircraft.interact(camera);
       input.sprint=true;
       for(let i=0;i<100;i++)aircraft.control(.05,camera,0,.2);
-      return {start:start.speed,walk:walk.speed,run:run.speed,aim:aim.speed,
+      return {kit,cover,ejected,recovered,start:start.speed,walk:walk.speed,run:run.speed,aim:aim.speed,
         zoom:aim.fov,blocked:!still.moving && wall.stride===still.stride,impact,
         boarded,type:aircraft.type,lift:aircraft.position.y-s.y,
         drift:Math.hypot(aircraft.position.x-s.x,aircraft.position.z-s.z)};
     });
     console.log(result);
+    assert.ok(result.kit && result.cover===3 && result.ejected && result.recovered);
     assert.ok(result.start<result.walk && result.walk>3.6 && result.run>6.3);
     assert.ok(result.aim<3 && result.zoom<.65 && result.blocked && result.impact>.3);
     assert.ok(result.boarded && result.type==="jet" && result.lift>12 && result.drift<.1);

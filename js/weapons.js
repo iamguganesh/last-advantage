@@ -17,7 +17,21 @@ Game.weapons = (function () {
   const RATE = 0.11, DAMAGE = 34, RANGE = 600, KICK_UP = 0.011, KICK_SIDE = 0.004;
 
   let scene = null, has = false, ammo = 0, cd = 0, flash = null, flashT = 0, spread = 8, bloom = 0, fxNext = 0;
-  const fx = [];
+  const fx = [], brass=[];
+  let nextCase=0;
+  // A small pool in world space lets spent cases fall away as the camera turns.
+  function cycleShot(strength,side){
+    const rig=Game.fparms.rifle;
+    Game.fparms.kick(strength,side);
+    const shell=brass[nextCase++%brass.length], V=BABYLON.Vector3;
+    const world=rig.computeWorldMatrix(true);
+    V.TransformCoordinatesFromFloatsToRef(.04,.13,.05,world,shell.mesh.position);
+    V.TransformNormalToRef(new V(1.6+Math.random()*.5,1.1+Math.random()*.5,-.32),world,shell.velocity);
+    shell.age=0;shell.mesh.setEnabled(true);
+    flash.parent=rig;flash.position.set(0,.119,.735);
+    flash.scaling.set(.57,.57,1.1+Math.random());
+    flash.setEnabled(true);flashT=.045;
+  }
   const guns = [];                                     // { id, x, y, z, root, marker, taken }
   let nearGun = null;
 
@@ -28,6 +42,13 @@ Game.weapons = (function () {
     flash = BABYLON.MeshBuilder.CreateSphere("muzzleFlash", { diameter: 0.09, segments: 6 }, scene);
     flash.material = fm; flash.renderingGroupId = 1; flash.isPickable = false; flash.setEnabled(false);
 
+    const metal=new BABYLON.StandardMaterial("brass",scene);
+    metal.diffuseColor.set(.76,.45,.14);metal.specularColor.set(.9,.68,.36);
+    for(let i=0;i<6;i++){
+      const mesh=BABYLON.MeshBuilder.CreateCylinder("spent case",{diameter:.012,height:.044,tessellation:8},scene);
+      mesh.material=metal;mesh.isPickable=false;mesh.setEnabled(false);
+      brass.push({mesh,age:1,velocity:new BABYLON.Vector3()});
+    }
     const im = new BABYLON.StandardMaterial("impactFxMat", scene);
     im.emissiveColor = new BABYLON.Color3(1, 0.7, 0.35); im.disableLighting = true;
     for (let i = 0; i < 12; i++) {
@@ -150,7 +171,9 @@ Game.weapons = (function () {
 
   // new match: put every gun back and take the player's weapon away
   function reset() {
-    has = false; ammo = cd = 0;
+    has = false; ammo = cd = bloom = flashT = 0;
+    flash.setEnabled(false);
+    for(const shell of brass){shell.age=1;shell.mesh.setEnabled(false);}
     Game.fparms.setArmed(false);
     spawnGuns();
     if (Game.teams.role === "B") giveGun(Game.config.teamB.gunRounds);
@@ -170,7 +193,7 @@ Game.weapons = (function () {
     Game.audio.sound("shot",cam.position);
     ammo--; cd = RATE;
     const aim = P.state.aiming, mv = P.state.moving, cr = P.state.crouch;
-    const sp = (mv ? 0.03 : 0.008) * (aim ? 0.4 : 1) * (cr ? 0.7 : 1);
+    const sp = (1+bloom*.55) * (mv ? 0.03 : 0.008) * (aim ? 0.4 : 1) * (cr ? 0.7 : 1);
     const yaw = cam.rotation.y + (Math.random() - 0.5) * sp, pitch = cam.rotation.x + (Math.random() - 0.5) * sp;
     const dir = new BABYLON.Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     const hit = scene.pickWithRay(new BABYLON.Ray(cam.position.clone(), dir, RANGE), shootable);
@@ -179,16 +202,25 @@ Game.weapons = (function () {
       const md = hit.pickedMesh && hit.pickedMesh.metadata;
       if (md && md.onHit) { md.onHit(DAMAGE, hit.pickedPoint); if (Game.ui) Game.ui.hitMarker(); }
     }
-    P.addRecoil(KICK_UP * (aim ? 0.6 : 1), (Math.random() - 0.5) * 2 * KICK_SIDE);
+    const strength=(aim ? .65 : 1)*(cr ? .78 : 1)*(1+bloom*.27);
+    const side=(Math.random()*2-1)*strength;
+    P.addRecoil(KICK_UP*strength,KICK_SIDE*side);
     if (Game.bots && Game.bots.noise) Game.bots.noise(cam.position, 170);          // enemies hear the shot
-    if (Game.fparms.kick) Game.fparms.kick();
-    flash.parent = Game.fparms.rifle; flash.position.set(0,.119,.735); flash.scaling.set(.57,.57,1.1+Math.random());
-    flash.setEnabled(true); flashT = 0.045;
-    bloom = Math.min(1, bloom + 0.25);
+    cycleShot(strength,side);
+    bloom = Math.min(1, bloom + 0.34);
   }
 
   function update(dt) {
     cd -= dt;
+    for(const shell of brass){
+      if(shell.age>=.56)continue;
+      const m=shell.mesh,v=shell.velocity;
+      shell.age+=dt;
+      if(shell.age>=.56){m.setEnabled(false);continue;}
+      m.position.x+=v.x*dt;m.position.z+=v.z*dt;
+      m.position.y+=(v.y-4.905*dt)*dt;v.y-=9.81*dt;
+      m.rotation.set(shell.age*34,shell.age*15,shell.age*22);
+    }
     for (const f of fx) {                                                   // impact puffs grow and fade
       if (f.t >= 1) continue;
       f.t += dt / 0.25; if (f.t >= 1) { f.mesh.setEnabled(false); continue; }
@@ -222,5 +254,7 @@ Game.weapons = (function () {
     else { cd = 0.3; if (Game.ui) Game.ui.toast("Out of ammo - find an ammo box", 1.5); }
   }
 
-  return { sync(own,n){if(own!==has)Game.fparms.setArmed(own);has=own;ammo=n;},init, update, giveGun, addAmmo, status, interact, claimGun, spawnGuns, reset, guns, get has() { return has; } };
+  return { sync(own,n){
+    if(own && has && n<ammo && Game.player.active && Game.fparms.isArmed())cycleShot(Game.player.state.aiming ? .65 : 1,0);
+    if(own!==has)Game.fparms.setArmed(own);has=own;ammo=n;},init, update, giveGun, addAmmo, status, interact, claimGun, spawnGuns, reset, guns, get has() { return has; } };
 })();
