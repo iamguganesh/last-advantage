@@ -11,6 +11,10 @@ Game.ui = (function () {
   let shown = false, gap = 8, toastT = 0, hitT = 0, health = 100, teamA = null, teamB = null, lastAmmo = "", lastSub = "";
 
   const CSS = `
+  .contact{position:absolute;left:-8px;top:-10px;width:16px;height:10px;pointer-events:none;
+    background:#300f0a;clip-path:polygon(0 0,50% 19%,100% 0,100% 41%,50% 100%,0 41%)}
+  .contact:before{content:"";position:absolute;inset:1px 2px 2px;background:#ff4a31;clip-path:inherit}
+  .contact:after{content:"";position:absolute;inset:1px 3px 5px;background:#ffceb3;clip-path:inherit}
   #laHud{position:fixed;inset:0;z-index:20;pointer-events:none;display:none;font-family:sans-serif;color:#fff;text-shadow:0 1px 3px #000}
   #laXhair{position:absolute;left:50%;top:50%;width:0;height:0}
   #laXhair i{position:absolute;background:#fff;box-shadow:0 0 2px #000;opacity:.9}

@@ -29,19 +29,19 @@ Game.effects = (function () {
       const ip=scene.imageProcessingConfiguration;
       ip.toneMappingEnabled=true;
       ip.toneMappingType=BABYLON.ImageProcessingConfiguration.TONEMAPPING_ACES;
-      ip.exposure=1.18;
-      ip.contrast=.965;
+      ip.exposure=1.16;
+      ip.contrast=1.035;
       return;
     }
     try {
       const pipe = new BABYLON.DefaultRenderingPipeline("lookPipe", true, scene, scene.cameras);
       pipe.fxaaEnabled = true; pipe.samples = 1;
-      pipe.bloomEnabled = true; pipe.bloomThreshold = 0.8; pipe.bloomWeight = 0.22; pipe.bloomKernel = 40; pipe.bloomScale = 0.5;
+      pipe.bloomEnabled = false;
       pipe.imageProcessingEnabled = true;
       const ip = pipe.imageProcessing;
       ip.toneMappingEnabled = true; ip.toneMappingType = BABYLON.ImageProcessingConfiguration.TONEMAPPING_ACES;
       ip.exposure = 1.05; ip.contrast = 1.12;
-      ip.vignetteEnabled = true; ip.vignetteWeight = 1.5; ip.vignetteStretch = 0.3; ip.vignetteColor = new BABYLON.Color4(0, 0, 0, 0);
+      ip.vignetteEnabled = true; ip.vignetteWeight = .45; ip.vignetteStretch = 0.3; ip.vignetteColor = new BABYLON.Color4(0, 0, 0, 0);
     } catch (e) { console.warn("[Last Advantage] post-processing look not available", e); }
   }
 
@@ -103,8 +103,8 @@ Game.effects = (function () {
     windEmit = BABYLON.MeshBuilder.CreateBox("windEmit", { size: 0.1 }, scene); windEmit.isVisible = false; windEmit.isPickable = false;
     windPS = new BABYLON.ParticleSystem("windDust", mobile ? 200 : 520, scene);
     windPS.particleTexture = softDot("windDot"); windPS.emitter = windEmit;
-    windPS.minEmitBox = new BABYLON.Vector3(-30, 0, -30); windPS.maxEmitBox = new BABYLON.Vector3(30, 1.6, 30);
-    windPS.color1 = new BABYLON.Color4(0.86, 0.74, 0.56, 0.34); windPS.color2 = new BABYLON.Color4(0.80, 0.68, 0.50, 0.22); windPS.colorDead = new BABYLON.Color4(0.8, 0.7, 0.55, 0);
+    windPS.minEmitBox = new BABYLON.Vector3(-30, 0, -30); windPS.maxEmitBox = new BABYLON.Vector3(30, .38, 30);
+    windPS.color1 = new BABYLON.Color4(0.86, 0.74, 0.56, 0.15); windPS.color2 = new BABYLON.Color4(0.80, 0.68, 0.50, 0.1); windPS.colorDead = new BABYLON.Color4(0.8, 0.7, 0.55, 0);
     windPS.minSize = 0.10; windPS.maxSize = 0.36; windPS.minLifeTime = 2.5; windPS.maxLifeTime = 4.5;
     windPS.minEmitPower = 1; windPS.maxEmitPower = 2.5; windPS.emitRate = mobile ? 40 : 100;
     windPS.direction1 = new BABYLON.Vector3(WIND[0] * 2, 0, WIND[2] * 2); windPS.direction2 = new BABYLON.Vector3(WIND[0] * 3, 0.3, WIND[2] * 3);
@@ -205,7 +205,7 @@ Game.effects = (function () {
       windEmit.position.set(p.x, Game.world.heightAt(p.x, p.z) + 0.1, p.z);
       const gust = 0.75 + 0.45 * Math.sin(t * 0.45) + 0.25 * Math.sin(t * 1.3 + 2), sp = (Game.player && Game.player.state ? Game.player.state.speed : 0) || 0;
       windPS.direction1.set(WIND[0] * 2 * gust, 0, WIND[2] * 2 * gust); windPS.direction2.set(WIND[0] * 3.2 * gust, 0.35, WIND[2] * 3.2 * gust);
-      windPS.emitRate = (Game.device.tier !== "high" ? 40 : 100) * (0.5 + gust * 0.7) + sp * 3;
+      windPS.emitRate = (Game.device.tier !== "high" ? 40 : 100) * (0.5 + gust * 0.7) + sp;
     }
     lod -= dt;
     if (lod <= 0) {                                                                // every 0.4 s: switch things on or off by distance

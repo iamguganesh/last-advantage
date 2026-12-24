@@ -140,20 +140,22 @@ Game.world = (function () {
     const V = BABYLON.VertexBuffer;
 
     // Cool skylight balances sunlit earth and warm highlights.
-    const haze = new BABYLON.Color3(.76,.77,.78);
+    const haze = new BABYLON.Color3(.64,.73,.80);
     scene.clearColor = new BABYLON.Color4(haze.r, haze.g, haze.b, 1);
-    scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
-    scene.fogDensity = Game.device.tier==="low" ? .00125 : Game.device.tier==="medium" ? .00112 : .00093;
+    scene.fogMode = BABYLON.Scene.FOGMODE_LINEAR;
+    // Leave the entire combat envelope clear on every device.
+    scene.fogStart=420;
+    scene.fogEnd=2650;
     scene.fogColor = haze;
 
     const hemi = new BABYLON.HemisphericLight("sky", new BABYLON.Vector3(0, 1, 0), scene);
-    hemi.intensity = .57;
+    hemi.intensity = .72;
     hemi.diffuse = new BABYLON.Color3(.84,.91,1);
     hemi.groundColor = new BABYLON.Color3(.55,.50,.44);   // soft purple in the shadows
     hemi.specular = new BABYLON.Color3(0, 0, 0);
 
     const sun = new BABYLON.DirectionalLight("sun", new BABYLON.Vector3(-.79,-.75,.52), scene);   // low sun = long shadows
-    sun.intensity = 1.32;
+    sun.intensity = 1.25;
     sun.diffuse = new BABYLON.Color3(1,.92,.79);
     sun.specular = new BABYLON.Color3(.64,.60,.53);
     Game.sun = sun;   // later: shadows
@@ -170,9 +172,9 @@ Game.world = (function () {
     // lower edge. Sampling noise on a circle closes the seam at due north.
     const skyline=new BABYLON.DynamicTexture("mesa skyline",{width:2048,height:256},scene,true);
     const ctx=skyline.getContext(), veil=ctx.createLinearGradient(0,0,0,84);
-    veil.addColorStop(0,"rgba(255,225,186,0)");
-    veil.addColorStop(1,"#efd6b7");ctx.fillStyle=veil;ctx.fillRect(0,0,2048,256);
-    for(const [k,color] of ["#bcafa3","#b39987","#a4826e"].entries()){
+    veil.addColorStop(0,"rgba(170,201,238,0)");
+    veil.addColorStop(1,"#bbcee0");ctx.fillStyle=veil;ctx.fillRect(0,0,2048,256);
+    for(const [k,color] of ["#879ab1","#788799","#646e7d"].entries()){
       ctx.beginPath();ctx.moveTo(0,256);
       for(let i=0;i<=2048;i++){
         const a=i*Math.PI/1024,x=13*Math.cos(a)+30*k,z=13*Math.sin(a);
@@ -182,7 +184,7 @@ Game.world = (function () {
       ctx.lineTo(2048,256);ctx.fillStyle=color;ctx.fill();
     }
     const mist=ctx.createLinearGradient(0,53,0,127);
-    mist.addColorStop(0,"rgba(220,202,179,0)");mist.addColorStop(1,"#c2c5c7");
+    mist.addColorStop(0,"rgba(220,202,179,0)");mist.addColorStop(1,"#8696a4");
     ctx.fillStyle=mist;ctx.fillRect(0,36,2048,220);
     skyline.hasAlpha=true;skyline.wrapV=BABYLON.Texture.CLAMP_ADDRESSMODE;skyline.update();
     const belt=BABYLON.MeshBuilder.CreateCylinder("skyRidge",{diameter:4800,height:1400,

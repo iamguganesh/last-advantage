@@ -68,6 +68,14 @@ The offline cache updates after existing game tabs close.
 DISPLAY AND CONTROLS
 --------------------
 Open SETTINGS on the deployment screen. Auto selects the device tier.
+Distance haze begins at 420 metres. Auto uses extra pixels on high-density
+phone screens and limits how far the game can reduce image clarity.
+Visible enemy markers are on by default. A red chevron marks an exposed
+enemy within 140 metres, 210 while aiming, or 320 from an aircraft.
+Up to six visible contacts are shown. The minimap displays the same
+contacts within its 120 metre radius. The full map hides enemy positions.
+Turn off Visible enemy markers in SETTINGS to remove both cues.
+
 Manual presets set the maximum image size and nearby ground detail.
 Low keeps contact shadows and turns off the sun shadow pass. The other
 presets keep sun shadows. The game can still lower resolution if frames
@@ -243,6 +251,7 @@ With python -m http.server 8090 running in another terminal
     node tests/smoke.cjs
     node tests/summit.cjs
     node tests/stride.cjs
+    node tests/visibility.cjs
     node tests/mobile.cjs
     node tests/install.cjs  (also needs unzip)
 

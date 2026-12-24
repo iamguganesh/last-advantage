@@ -13,7 +13,7 @@
   console.log("[Last Advantage] map built in " + Math.round(performance.now() - t0) + " ms");
 
   const modules = ["viewer", "zoneTeamA", "settlements", "rocks", "props", "player", "fparms", "bike", "teams", "weapons", "objects", "resources",
-  "aircraft", "destruction", "bots", "effects", "audio", "ui", "loader", "scatter", "chunks", "basin", "grass", "shadows", "armory", "network", "minimap"];
+  "aircraft", "destruction", "bots", "effects", "audio", "ui", "loader", "scatter", "chunks", "basin", "grass", "shadows", "armory", "network", "minimap", "contacts"];
   for (const name of modules) if (Game[name] && Game[name].init) Game[name].init(scene);
 
   // Allow slow frames to lower resolution quickly, recover only after sustained headroom.
@@ -23,36 +23,38 @@
   // Budget pixels on large tablets while preserving legibility on small phones.
   function limits() {
     const preset=Game.settings?.profile();
-    if(preset){
-      const min=Math.max(preset.scale,Math.sqrt(window.innerWidth*window.innerHeight/preset.pixels));
-      return [min,Math.max(min,mobile?2.1:1.9)];
-    }
-    if(!mobile)return [low?1.2:1,low?2:1.75];
     const pixels=window.innerWidth*window.innerHeight;
-    const min=Math.max(1,Math.sqrt(pixels/(low?580000:960000)));
-    return [min,Math.max(min,Math.min(2.4,window.innerHeight/220))];
+    const dpr=window.devicePixelRatio||1;
+    if(preset){
+      const min=Math.max(preset.scale,Math.sqrt(pixels/preset.pixels));
+      // Preserve the selected quality even during sustained load.
+      return [min, Math.min(min*1.32,Math.max(min,mobile?1.25:1.65))];
+    }
+    if(!mobile)return [low?1.2:1,low?1.7:1.5];
+    const min=Math.max(1/dpr,low ? .84 : .68,Math.sqrt(pixels/(low?580000:1050000)));
+    return [min,Math.max(min,Math.min(low?1.18:1.04,window.innerHeight/340))];
   }
   function fitScreen() {
     const [min,max]=limits();
     engine.setHardwareScalingLevel(Math.max(min,Math.min(max,engine.getHardwareScalingLevel())));
   }
   Game.fitDisplay=()=>{
-    engine.setHardwareScalingLevel(Game.settings.profile()?limits()[0]:Game.config.quality.scale);
+    engine.setHardwareScalingLevel(limits()[0]);
     if(mobile)fitScreen();
     seconds=frames=fastWindows=0;
   };
   if(Game.settings)Game.settings.init(scene);
   else if(mobile)fitScreen();
   function adapt(dt) {
-    if (document.hidden || dt <= 0 || dt > 1) return;
+    if ((Game.player && !Game.player.active) || document.hidden || dt <= 0 || dt > 1) return;
     frames++;
     seconds += dt;
     if (seconds < 2) return;
     const fps = frames / seconds;
     seconds = frames = 0;
-    fastWindows = fps > (low ? 38 : 55) ? fastWindows + 1 : 0;
+    fastWindows = fps > (low ? 32 : 48) ? fastWindows + 1 : 0;
     const current = engine.getHardwareScalingLevel();
-    const step = fps < (low ? 26 : 40) ? .15 : fastWindows >= 3 ? -.1 : 0;
+    const step = fps < (low ? 24 : 31) ? .1 : fastWindows >= 3 ? -.1 : 0;
     if (!step) return;
     fastWindows = 0;
     const [min,max]=limits();

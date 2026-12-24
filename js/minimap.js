@@ -6,7 +6,7 @@
              Pins that are far away stick to the edge of the circle and point the way. Under it: grid cell and place name.
    FULL MAP: north is up, grid A-J (west to east) and 1-10 (south to north) like Game.places.cellAt, all place names, your arrow.
              Tap or click it, or press M again, to close.
-   ENEMIES ARE NEVER SHOWN. The Team B base pin is on for testing: set SHOW_BASE_B = false for real matches.
+   Only enemies currently marked in view appear on the small map. The Team B base pin is on for testing: set SHOW_BASE_B = false for real matches.
    RESOURCE SITE: when resources.js picks the site of the match it should set  Game.resources.site = { x, z, name }  and the pin appears. */
 Game.minimap = (function () {
   const HALF = Game.config.map.half, SIZE = Game.config.map.size, N = 512, MPP = SIZE / N;
@@ -157,6 +157,10 @@ Game.minimap = (function () {
         c.fillText("H",R+sx,R+sy);
       }
     }
+    for(const {head} of Game.contacts.visible){
+      const dx=(px(head.x)-ppx)*sc,dy=(py(head.z)-ppy)*sc;
+      if(Math.hypot(dx,dy)<lim)dot(c,R+dx*ca-dy*sa,R+dx*sa+dy*ca,5,"#ff4328");
+    }
     c.save(); c.translate(R, R);                                                              // you: an arrow pointing up
     c.beginPath(); c.moveTo(0, -8); c.lineTo(6, 7); c.lineTo(0, 3.5); c.lineTo(-6, 7); c.closePath();
     c.fillStyle = "#fff"; c.fill(); c.lineWidth = 1.5; c.strokeStyle = "#000"; c.stroke(); c.restore();
@@ -233,11 +237,14 @@ Game.minimap = (function () {
     if (!act) { if (fullOpen && !preview) closeFull(); return; }
     if (!ready) return;
     const cam = Game.scene.activeCamera;
-    drawMini(cam);
+
     const text = Game.places.cellAt(cam.position.x, cam.position.z) + "  " + (Game.places.nameAt(cam.position.x, cam.position.z) || "open desert");
     if (text !== lastLabel) { label.textContent = text; lastLabel = text; }
     if (fullOpen) drawFull(cam);
   }
 
-  return { init, update, toggleFull, openFull, closeFull };
+  function refreshContacts(){
+    if(ready && Game.player.active && wrap.style.display!=="none")drawMini(Game.scene.activeCamera);
+  }
+  return { init, update, refreshContacts, toggleFull, openFull, closeFull };
 })();

@@ -34,5 +34,13 @@ for (const [memory,cores,userAgent,tier] of [[2,8,"","low"],[8,8,"Android","medi
   assert.equal(scale,slow);
   for(let i=0;i<400;i++) frame();
   assert.ok(scale<slow);
+  if(tier==="medium"){
+    context.innerWidth=844;context.innerHeight=390;context.devicePixelRatio=3;
+    context.Game.fitDisplay();
+    assert.ok(context.innerHeight/scale>=500);
+    ms=70;
+    for(let i=0;i<600;i++) frame();
+    assert.ok(context.innerHeight/scale>=340);
+  }
 }
 console.log("All three quality profiles passed");

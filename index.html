@@ -148,7 +148,7 @@
 </div>
 <section id="brief">
   <small id="side">LOADING TERRAIN</small>
-  <div id="release"><img src="icons/game-192.png" width="28" height="28" alt="">DUST BASIN · v1.4</div>
+  <div id="release"><img src="icons/game-192.png" width="28" height="28" alt="">DUST BASIN · v1.5</div>
   <h1>LAST<br><span>ADVANTAGE</span></h1>
   <div id="roles" role="group" aria-label="Starting team">
     <button data-team="A" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20v-3q0-4 5-4m10 0q5 0 5 4v3M6 21v-3q0-5 6-5t6 5v3Z"/><circle cx="12" cy="7" r="3.6"/><path d="M5 5a3 3 0 0 0 0 6M19 5a3 3 0 0 1 0 6"/></svg><span>TEAM A<em>20 survivors</em></span></button>
@@ -195,6 +195,7 @@
       </select>
     </label>
     <small id="presetInfo"></small>
+    <label>Visible enemy markers <input type="checkbox" id="contacts" checked></label>
     <label>Look sensitivity <output id="lookValue" for="lookSpeed"></output></label>
     <input type="range" aria-label="Look sensitivity" min="40" max="200" step="5" id="lookSpeed">
     <div id="touchPrefs">
@@ -250,6 +251,7 @@
 <script src="js/shadows.js"></script>
 <script src="js/network.js"></script>
 <script src="js/minimap.js"></script>
+<script src="js/contacts.js"></script>
 <script src="js/bike-terrain.js"></script>
 <script src="js/settings.js"></script>
 <script src="js/main.js"></script>

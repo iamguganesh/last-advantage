@@ -4,11 +4,16 @@ Game.basin=(()=>{
   // Mix a rotated, larger gravel sample across the transition into the aerial
   // view. Beyond that range the world-space river and sediment map dominates.
   class Gravel extends BABYLON.MaterialPluginBase {
-    constructor(mat){super(mat,"Gravel",201,{},true,true);}
+    constructor(mat){
+      super(mat,"Gravel",201,{},true,true);
+      this.stone=Game.surfaces.texture(mat.getScene(),"rock_face_03_diff.webp");
+    }
+    getSamplers(list){list.push("stoneSampler");}
+    bindForSubMesh(ubo){ubo.setTexture("stoneSampler",this.stone);}
     getClassName(){return "Gravel";}
     getCustomCode(kind){
       if(kind!=="fragment")return null;
-      return {CUSTOM_FRAGMENT_UPDATE_ALPHA:`
+      return {CUSTOM_FRAGMENT_DEFINITIONS:"uniform sampler2D stoneSampler;",CUSTOM_FRAGMENT_UPDATE_ALPHA:`
         #ifdef DIFFUSE
         float rangeM=length(vEyePosition.xyz-vPositionW);
         // Add fine grit in the foreground and preserve broad gravel at distance.
@@ -17,7 +22,17 @@ Game.basin=(()=>{
         vec2 coarseUV=mat2(.128,.087,-.087,.128)*vDiffuseUV;
         vec3 gravel=TEXRD(diffuseSampler,coarseUV).rgb;
         baseColor.rgb=mix(baseColor.rgb,gravel,.25+.58*smoothstep(14.,125.,rangeM));
-        baseColor.rgb=mix(baseColor.rgb,vec3(.58,.46,.36),.75*smoothstep(115.,400.,rangeM));
+        baseColor.rgb=mix(baseColor.rgb,vec3(.67,.57,.46),.62*smoothstep(145.,500.,rangeM));
+        // Broad stone fractures remain legible at flight altitude. Tilt the
+        // projection with elevation to keep cliff faces from stretching.
+        #ifdef NORMAL
+        float steep=smoothstep(.035,.35,1.-abs(normalize(vNormalW).y));
+        vec2 rockUV=(vPositionW.xz+vec2(.36,-.53)*vPositionW.y)/58.;
+        vec3 stone=TEXRD(stoneSampler,rockUV).rgb;
+        float grain=clamp(1.+(stone.g-.39)*2.25,.54,1.54);
+        float relief=.14+.24*smoothstep(65.,240.,rangeM)+.62*steep;
+        baseColor.rgb*=mix(1.,grain,min(1.,relief));
+        #endif
         #endif
       `};
     }
@@ -261,7 +276,7 @@ Game.basin=(()=>{
   }
   function init(scene){
     checkpoints(scene);
-    const N=Game.device.tier==="low"?768:1024;
+    const N=Game.device.tier==="low"?1024:1280;
     const W=Game.world,metres=Game.config.map.size/N,half=Game.config.map.half;
     const atlas=new BABYLON.DynamicTexture("basin tint",N,scene,true);
     const ctx=atlas.getContext(),img=ctx.createImageData(N,N),data=img.data;
@@ -286,9 +301,9 @@ Game.basin=(()=>{
       const stripe=1-smooth(.3,3.8,Math.abs(bed-5+warp*16));
       const wind=U.noise(x*.024+warp*.6,z*.19+x*.05);
       const light=166+45*warp+49*(grit-.5)+23*(wind-.5)+16*rng()-49*rock+26*wash-31*stripe;
-      data[k]=light*1.23-25*wash-16*rock;
-      data[k+1]=light*1.04+12*rock;
-      data[k+2]=light*.91+30*rock+14*wash;data[k+3]=255;
+      data[k]=light*1.16-25*wash-16*rock;
+      data[k+1]=light*1.075+12*rock;
+      data[k+2]=light*.99+30*rock+14*wash;data[k+3]=255;
     }
     ctx.putImageData(img,0,0);
     ctx.translate(N/2,N/2);ctx.scale(1/metres,-1/metres);
@@ -360,13 +375,5 @@ Game.basin=(()=>{
     mat.diffuseTexture.level=1.48;
     new Gravel(mat);
   }
-  let groundFog;
-  function update(){
-    const scene=Game.scene;
-    groundFog??=scene.fogDensity;
-    const eye=scene.activeCamera.position;
-    const clearance=eye.y-Game.world.heightAt(eye.x,eye.z);
-    scene.fogDensity=groundFog*(1-.37*U.smoothstep(12,110,clearance));
-  }
-  return {init,pad,update};
+  return {init,pad};
 })();

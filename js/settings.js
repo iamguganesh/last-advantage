@@ -1,18 +1,18 @@
 // Display and input preferences never affect simulation, collision geometry or room membership.
 Game.settings = (() => {
   const profiles = {
-    low:       { pixels: 360000, scale: 1.35, shadows: false, detail: 0 },
-    balanced:  { pixels: 660000, scale: 1.1, shadows: true, detail: .4 },
-    high:      { pixels: 1200000, scale: 1, shadows: true, detail: .65 },
-    ultra:     { pixels: 2100000, scale: .85, shadows: true, detail: .85 },
-    cinematic: { pixels: 3800000, scale: .67, shadows: true, detail: 1 }
+    low:       { pixels: 360000, scale: 1.18, shadows: false, detail: 0 },
+    balanced:  { pixels: 660000, scale: .94, shadows: true, detail: .4 },
+    high:      { pixels: 1200000, scale: .72, shadows: true, detail: .65 },
+    ultra:     { pixels: 2100000, scale: .55, shadows: true, detail: .85 },
+    cinematic: { pixels: 3800000, scale: .42, shadows: true, detail: 1 }
   };
   const key="last-advantage.settings.1";
-  let mode="auto", sensitivity=1, gyro=false, listening=false;
+  let markers=true, mode="auto", sensitivity=1, gyro=false, listening=false;
   const profile=()=>profiles[mode];
   function save() {
     try {
-      localStorage.setItem(key,JSON.stringify({mode,sensitivity,large:document.body.classList.contains("largeTargets")}));
+      localStorage.setItem(key,JSON.stringify({mode,sensitivity,markers,large:document.body.classList.contains("largeTargets")}));
     } catch { /* Session preferences still work in private browsing. */ }
   }
   function apply(scene) {
@@ -45,13 +45,16 @@ Game.settings = (() => {
   function init(scene){
     const panel=document.getElementById("options"), select=document.getElementById("preset"),
       look=document.getElementById("lookSpeed"), large=document.getElementById("large"),
-      sensor=document.getElementById("gyro");
+      contacts=document.getElementById("contacts"), sensor=document.getElementById("gyro");
     try{
       const prefs=JSON.parse(localStorage.getItem(key)||"{}");
       if(Object.hasOwn(profiles,prefs.mode))mode=prefs.mode;
       if(Number.isFinite(prefs.sensitivity))sensitivity=Math.max(.4,Math.min(2,prefs.sensitivity));
       large.checked=!!prefs.large;
+      markers=prefs.markers!==false;
     }catch{}
+    contacts.checked=markers;
+    contacts.onchange=()=>{markers=contacts.checked;save();};
     select.value=mode;
     look.value=Math.round(sensitivity*100);
     function controls(){
@@ -78,5 +81,5 @@ Game.settings = (() => {
       }
     };
   }
-  return {init, profile, get sensitivity(){return sensitivity;}};
+  return {init, profile, get markers(){return markers;}, get sensitivity(){return sensitivity;}};
 })();
