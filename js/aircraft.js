@@ -177,15 +177,16 @@ Game.aircraft = (() => {
     model = Game[kind];
     Object.assign(air, {
       type: kind,
+      crew: null,
       hp: 150,
       speed: 0,
       running: false,
       rounds: model.rounds,
       missiles: kind === "jet" ? model.missiles : Game.config.helicopterMissiles,
     });
-    const base = Game.world.teamBBase;
+    const base = Game.world.summit;
     p.set(base.x, base.y + 1.7, base.z);
-    heading = -Math.PI / 2;
+    heading = Math.atan2(-base.x,-base.z);
     motion = Game.flight.start(heading);
     altitude = elapsed = gunCD = missileCD = lockTime = 0;
     target = null;
@@ -247,11 +248,11 @@ Game.aircraft = (() => {
     Object.assign(mats,finishes(s));
     hud = document.createElement("div");
     hud.style.cssText =
-      "position:fixed;top:16%;left:50%;transform:translateX(-50%);color:#fff4c7;background:#101811cf;padding:7px 12px;text-align:center;font:bold 12px monospace;pointer-events:none;white-space:pre-line;z-index:8";
+      "position:fixed;top:15%;left:50%;transform:translateX(-50%);color:#e7fffa;background:linear-gradient(90deg,transparent,#08171ee0 12%,#08171ee0 88%,transparent);padding:6px 26px;border-bottom:1px solid #96e2ce77;text-align:center;font:700 clamp(9px,2vh,14px)/1.6 Tektur,sans-serif;pointer-events:none;white-space:pre;z-index:8";
     button = document.createElement("button");
     button.textContent = "MISSILE";
     button.style.cssText =
-      "position:fixed;right:clamp(110px,18vw,165px);top:clamp(70px,23vh,140px);padding:12px;background:#71351de8;color:white;border:1px solid #ffc57e;z-index:25";
+      "position:fixed;right:clamp(110px,18vw,165px);top:clamp(76px,23vh,140px);min-height:44px;padding:10px 15px;background:#2f221bdd;color:#ffcf89;border:1px solid #ffc57e;border-radius:6px;font:700 11px Tektur,sans-serif;z-index:25";
     button.onclick = () => (trigger = true);
     hud.hidden = button.hidden = true;
     document.body.append(hud, button);
@@ -466,8 +467,11 @@ Game.aircraft = (() => {
     return best;
   }
   function auto(dt) {
+    if(Game.teams.role!=="A" || !air.hp || !air.missiles || air.running)air.crew=null;
+    else if(!air.crew || air.crew.dead || !Game.bots.list.includes(air.crew))
+      air.crew=Game.bots.list.find(b=>b.team==="B"&&!b.dead&&!b.remote&&!b.bike&&!b.bikeTarget);
     if (air.missiles && !pilot && !air.running && Game.teams.role === "A" && elapsed > 12 && air.hp > 0) {
-      pilot = Game.bots.list.find((b) => !b.dead && b.team === "B" && !b.bike && !b.remote);
+      pilot = air.crew && Math.hypot(air.crew.x-p.x,air.crew.z-p.z)<10 ? air.crew : null;
       if (pilot) {
         pilot.pilot = true;
         pilot.root.setEnabled(false);
@@ -487,7 +491,7 @@ Game.aircraft = (() => {
     const angle = Math.atan2(Math.sin(delta), Math.cos(delta));
     fly(
       dt,
-      air.missiles ? (jet() ? 0.8 : dist(goal) > 95 ? 0.88 : 0) : jet() && altitude > 1 ? 0.2 : 0,
+      air.missiles ? (altitude<7 ? 0 : jet() ? .8 : dist(goal)>95 ? .88 : 0) : jet() ? -.6 : 0,
       air.missiles ? clamp(angle * 2, -1, 1) : 0,
       air.missiles ? clamp((90 - altitude) * 0.08, -0.45, 1) : -0.27,
     );
@@ -599,7 +603,7 @@ Game.aircraft = (() => {
           " m  " +
           Math.round(air.speed) +
           " m/s " +
-          (motion.stall ? " STALL " : "") +
+          (jet() && air.speed<40 ? " VTOL " : motion.stall ? " STALL " : "") +
           " GUN " +
           air.rounds +
           "  MSL " +

@@ -130,7 +130,8 @@ Game.player = (function () {
       const b = W.teamBBase;
       x = b.x - 5; z = b.z - 9;
     } else { const s = W.teamASpawn; x = s.x + 4; z = s.z + 4; }
-    return { x, z, y: W.heightAt(x, z), yaw: Math.atan2(-x, -z) };     // looking toward the map centre
+    const yaw=role==="B"?Math.atan2(W.summit.x-x,W.summit.z-z):Math.atan2(-x,-z);
+    return { x, z, y: W.heightAt(x, z), yaw };
   }
 
     function respawn() {                                                 // back to your team's start with full health and no weapon

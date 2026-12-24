@@ -726,7 +726,7 @@ Game.bots = (function () {
         if (b.sees && tp && Math.hypot(tp.x - b.x, tp.z - b.z) < 90) leaveBike(b);
         else { rideStep(b, dt); continue; }
       }
-      if (b.ammo && b.state === "patrol" && b.driver && !b.sees && Game.bike) {     // a driver looks for a free bike every 3 s
+      if (b!==Game.aircraft.crew && b.ammo && b.state === "patrol" && b.driver && !b.sees && Game.bike) {     // a driver looks for a free bike every 3 s
         b.bikeCheckT = (b.bikeCheckT || 0) - dt;
         if (b.bikeCheckT <= 0) {
           b.bikeCheckT = 3;
@@ -738,7 +738,10 @@ Game.bots = (function () {
 
       let faceYaw = null;
       b.stance = "stand";
-      if (!b.ammo && (Game.resources.stock || (!b.hasGun && !b.leftCamp))) {
+      if(b===Game.aircraft.crew && !b.sees){
+        const a=Game.aircraft.position;
+        if(Math.hypot(a.x-b.x,a.z-b.z)>5)move(b,a.x-b.x,a.z-b.z,RUN,dt);
+      } else if (!b.ammo && (Game.resources.stock || (!b.hasGun && !b.leftCamp))) {
         scavenge(b,dt);
       } else if (!b.ammo && b.sees && tp) {
         // A depleted depot must not make elimination impossible.

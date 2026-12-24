@@ -8,6 +8,7 @@ Game.places = (function () {
   function list() {
     const W = Game.world;
     const l = [
+      {name:"Summit pad",x:W.summit.x,z:W.summit.z,r:32},
       { name: "Team A camp", x: W.teamASpawn.x, z: W.teamASpawn.z, r: 90 },
       { name: "Team B base", x: W.teamBBase.x, z: W.teamBBase.z, r: 220 },
       { name: "Mountain", x: -600 * S, z: 600 * S, r: 200 * S },
@@ -20,6 +21,7 @@ Game.places = (function () {
   }
 
   function nameAt(x, z) {
+    if(Game.world.padClearance(x,z,8))return "Summit pad";
     let best = "", bestScore = 1;
     for (const p of list()) {
       const score = Math.hypot(x - p.x, z - p.z) / p.r;   // < 1 means inside the place

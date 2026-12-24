@@ -24,8 +24,18 @@ Game.objects = (() => {
       }
     }
     c.fillStyle = "#efe5be";
-    c.font = "bold 28px monospace";
+    c.font = "bold 24px monospace";
     c.fillText("LA / 07",69,151);
+    c.fillStyle="#191b17ab";c.fillRect(43,43,84,37);
+    c.fillStyle="#dbbd82";c.font="bold 10px monospace";
+    c.fillText("FIELD KIT",51,58);c.fillText("GROSS 32 KG",51,71);
+    c.fillStyle="#28251f";c.fillRect(95,6,66,16);
+    c.fillStyle="#f3dfad";c.fillRect(152,188,58,37);
+    c.fillStyle="#231e17";for(let x=156;x<206;x+=3)c.fillRect(x,192,rand()*2+.4,18);
+    c.fillText("007-483",158,221);
+    for(let i=0;i<4500;i++){
+      c.fillStyle=rand()<.5?"#22151335":"#ffdfac38";c.fillRect(rand()*256,rand()*256,rand()*5,1);
+    }
     tex.update();
     const mat = new BABYLON.StandardMaterial("crateWood",scene);
     mat.diffuseTexture = tex;

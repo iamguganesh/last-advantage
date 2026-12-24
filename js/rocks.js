@@ -93,6 +93,7 @@ Game.rocks = (function () {
 
   // ---- placement helpers ----
   function blockedPoint(x, z, m) {
+    if(Game.world.padClearance(x,z,m))return true;
     const W = Game.world;
     if (Math.hypot(x - W.teamASpawn.x, z - W.teamASpawn.z) < 95 + m) return true;
     if (Math.hypot(x - W.teamBBase.x, z - W.teamBBase.z) < 170 * K + m) return true;
@@ -187,7 +188,7 @@ Game.rocks = (function () {
         // ---- BIG rock walls: paths between two huge cliffs ----
     {
       const wantC = Math.max(3, Math.round(6 * area)), made = [];
-      const keyNear = (x, z, m) => {                                  // only the camp, the Team B base and the resource sites block the path itself
+      const keyNear = (x, z, m) => { if(W.padClearance(x,z,m))return true;                                  // only the camp, the Team B base and the resource sites block the path itself
         if (Math.hypot(x - W.teamASpawn.x, z - W.teamASpawn.z) < 70 + m) return true;
         if (Math.hypot(x - W.teamBBase.x, z - W.teamBBase.z) < 120 * K + m) return true;
         for (const s of W.sites) if (Math.hypot(x - s.x, z - s.z) < 45 + m) return true;

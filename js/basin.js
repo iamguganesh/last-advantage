@@ -1,0 +1,277 @@
+// World-space sand, erosion and contact shading share a single terrain UV atlas.
+Game.basin=(()=>{
+  const U=Game.utils;
+  // Mix a rotated, larger gravel sample across the transition into the aerial
+  // view. Beyond that range the world-space river and sediment map dominates.
+  class Gravel extends BABYLON.MaterialPluginBase {
+    constructor(mat){super(mat,"Gravel",201,{},true,true);}
+    getClassName(){return "Gravel";}
+    getCustomCode(kind){
+      if(kind!=="fragment")return null;
+      return {CUSTOM_FRAGMENT_UPDATE_ALPHA:`
+        #ifdef DIFFUSE
+        float rangeM=length(vEyePosition.xyz-vPositionW);
+        vec2 coarseUV=mat2(.128,.087,-.087,.128)*vDiffuseUV;
+        vec3 gravel=TEXRD(diffuseSampler,coarseUV).rgb;
+        baseColor.rgb=mix(baseColor.rgb,gravel,.25+.58*smoothstep(14.,125.,rangeM));
+        baseColor.rgb=mix(baseColor.rgb,vec3(.58,.46,.36),.75*smoothstep(115.,400.,rangeM));
+        #endif
+      `};
+    }
+  }
+  // Assemble silhouettes by material, keeping each outpost independently culled.
+  function outpost(scene,x,z,number){
+    const B=BABYLON,M=B.MeshBuilder,groups=new Map(),y=Game.world.heightAt(x,z);
+    function part(m,paint,a,b,c){
+      m.position.set(x+a,y+b,z+c);
+      if(!groups.has(paint))groups.set(paint,[]);
+      groups.get(paint).push(m);
+    }
+    function tube(p,a,b,c,d,h,top=d){
+      part(M.CreateCylinder("tank",{height:h,diameterBottom:d,diameterTop:top,tessellation:20},scene),p,a,b,c);
+    }
+    function bar(a,b,r=.09,paint="iron"){
+      const start=B.Vector3.FromArray(a),end=B.Vector3.FromArray(b),axis=end.subtract(start);
+      const m=M.CreateCylinder("steel",{height:axis.length(),diameter:r*2,tessellation:6},scene);
+      m.rotationQuaternion=B.Quaternion.FromUnitVectorsToRef(B.Vector3.Up(),axis.normalize(),new B.Quaternion());
+      part(m,paint,...B.Vector3.Center(start,end).asArray());
+    }
+    for(let i=0;i<4;i++){
+      const at=(k,h)=>[Math.cos(k*Math.PI/2+.785)*(4-h*.08),h,Math.sin(k*Math.PI/2+.785)*(4-h*.08)];
+      bar(at(i,-2),at(i,14),.24);
+      for(const h of [0,6]){
+        bar(at(i,h),at(i+1,h+6));bar(at(i+1,h),at(i,h+6));bar(at(i,h+6),at(i+1,h+6),.14);
+      }
+    }
+    tube("iron",0,13,0,3,2,8);
+    tube("bone",0,16.5,0,8,5);
+    tube("oxide",0,17,0,8.05,1.45);
+    tube("iron",0,19.55,0,8.6,1.1,1);
+    tube("iron",0,14,0,9,.23);
+    for(let i=0;i<16;i++){
+      const pt=(n,h)=>[4.42*Math.cos(n*Math.PI/8),h,4.42*Math.sin(n*Math.PI/8)];
+      bar(pt(i,14),pt(i,15),.05);bar(pt(i,15),pt(i+1,15),.05);
+    }
+    for(const a of [-.36,.36])bar([a,-1,-4.6],[a,15,-4.6],.06);
+    for(let h=0;h<15;h+=.45)bar([-.36,h,-4.6],[.36,h,-4.6],.046);
+    const palette={iron:[.19,.21,.22],oxide:[.74,.225,.075],bone:[.82,.78,.65]};
+    for(const [name,parts] of groups){
+      const m=B.Mesh.MergeMeshes(parts,true,true);
+      m.name="waterTower"+number;m.checkCollisions=true;m.metadata={castShadow:true};
+      const material=new B.StandardMaterial("tower "+name,scene);
+      material.diffuseColor.set(...palette[name]);material.specularColor.setAll(.13);
+      material.diffuseTexture=Game.surfaces.texture(scene,"concrete_wall_004_diff.webp",2,1);
+      material.diffuseTexture.level=1.48;m.material=material;m.freezeWorldMatrix();
+    }
+  }
+  function pad(scene,p){
+    const B=BABYLON, MB=B.MeshBuilder;
+    const deck=MB.CreateGround("summitPad",{width:30,height:30},scene);
+    deck.position.set(p.x,p.y+.19,p.z);
+    const mat=Game.surfaces.apply(new B.StandardMaterial("landing concrete",scene),"concrete_wall_004",5,5,.4);
+    mat.diffuseColor.set(.52,.57,.6);deck.material=mat;deck.receiveShadows=true;
+    const tex=new B.DynamicTexture("summit markings",1024,scene,true);
+    const c=tex.getContext(),rng=U.rng(118);
+    c.translate(512,512);
+    c.strokeStyle="#20282a88";c.lineWidth=3;
+    for(let i=-512;i<=512;i+=128){
+      c.beginPath();c.moveTo(i,-512);c.lineTo(i,512);c.moveTo(-512,i);c.lineTo(512,i);c.stroke();
+    }
+    c.strokeStyle="#fbba41";c.lineWidth=21;c.beginPath();c.arc(0,0,373,0,Math.PI*2);c.stroke();
+    c.lineWidth=7;c.strokeRect(-481,-481,962,962);
+    c.fillStyle="#fff4d9";
+    for(let i=0;i<4;i++){
+      c.fillRect(-13,332,26,87);c.rotate(Math.PI/2);
+    }
+    c.fillRect(-155,-179,70,358);c.fillRect(85,-179,70,358);c.fillRect(-97,-35,194,70);
+    c.font="bold 47px monospace";c.fillText("G9 / 07",-428,452);
+    c.globalCompositeOperation="destination-out";
+    for(let i=0;i<24000;i++)c.fillRect(rng()*1024-512,rng()*1024-512,rng()*7,1.5);
+    tex.hasAlpha=true;tex.update();
+    const paint=deck.clone("pad paint");paint.position.y+=.011;paint.isPickable=false;
+    paint.material=new B.StandardMaterial("stencil",scene);
+    paint.material.diffuseTexture=tex;paint.material.useAlphaFromDiffuseTexture=true;
+    paint.material.specularColor.setAll(0);paint.material.zOffset=-2;
+    const lamps=[],posts=[];
+    for(const x of [-14,0,14])for(const z of [-14,0,14]){
+      if(!x&&!z)continue;
+      const base=MB.CreateCylinder("beacon",{diameter:.52,height:.44,tessellation:8},scene);
+      base.position.set(p.x+x,p.y+.34,p.z+z);posts.push(base);
+      const light=MB.CreateCylinder("lens",{diameter:.37,height:.24,tessellation:8},scene);
+      light.position.set(p.x+x,p.y+.67,p.z+z);lamps.push(light);
+    }
+    for(const group of [lamps,posts]){
+      const m=B.Mesh.MergeMeshes(group,true,true);m.isPickable=false;
+      m.material=new B.StandardMaterial("guides",scene);
+      m.material.diffuseColor.setAll(.18);
+      if(group===lamps)m.material.emissiveColor.set(.25,1,.91);
+    }
+  }
+  function freight(scene,ctx){
+    // Ribbed steel, corner posts, identification paint and door hardware share
+    // a texture atlas. Keep one collision mesh per yard for local ray tests.
+    const B=BABYLON,W=Game.world,rng=U.rng(550);
+    const tex=new B.DynamicTexture("freight paint",1024,scene,true);
+    const c=tex.getContext();
+    for(const [i,color] of ["#985133","#416066","#9e895a","#60674f"].entries()){
+      c.save();c.translate(0,i*256);
+      c.fillStyle=color;c.fillRect(0,0,1024,256);
+      for(let x=12;x<1010;x+=34){
+        c.fillStyle="#0c131655";c.fillRect(x,10,7,236);
+        c.fillStyle="#fff1ce35";c.fillRect(x+7,10,5,236);
+      }
+      c.fillStyle="#ffefd8cd";c.font="900 57px sans-serif";c.fillText("LA",76,112);
+      c.font="bold 18px monospace";c.fillText("TRANSIT   /   0"+(i+3),76,139);
+      c.fillStyle="#302e25";c.fillRect(808,64,130,74);
+      c.fillStyle="#ffba44";c.fillRect(814,70,118,62);
+      c.fillStyle="#302e25";c.font="900 40px monospace";c.fillText("0"+(i+3),850,114);
+      for(const y of [0,242]){
+        c.fillStyle="#211e1c99";c.fillRect(0,y,1024,14);
+        c.fillStyle="#f3dbab66";c.fillRect(0,y+3,1024,3);
+      }
+      for(let j=0;j<13000;j++){
+        c.fillStyle=j%2?"#171c1f33":"#fff2dd22";c.fillRect(rng()*1024,rng()*256,rng()*4,1+rng()**6*17);
+      }
+      c.restore();
+    }
+    tex.update();tex.anisotropicFilteringLevel=4;
+    const mat=new B.StandardMaterial("shipping steel",scene);
+    mat.diffuseTexture=tex;mat.specularColor.setAll(.09);
+    function yard(x,z,count){
+      const parts=[];
+      for(let i=0;i<count;i++){
+        const a=x+Math.floor(i/3)*10,b=z+i%3*3.5;
+        if(W.padClearance(a,b,8)||W.slopeAt(a,b)>.16||Game.roads.weight(a,b)>.1||
+          Game.rocks.blocked(a,b,5)||[-5,0,5].some(dx=>Game.settlements.blocked(a+dx,b)))continue;
+        const y=W.heightAt(a,b);
+        if(Math.abs(W.heightAt(a-4,b)-y)>.38||Math.abs(W.heightAt(a+4,b)-y)>.38)continue;
+        const levels=i===1||i===5?2:1;
+        for(let level=0;level<levels;level++){
+          const v=Math.floor(rng()*4)/4;
+          const uv=Array.from({length:6},(_,i)=>new B.Vector4(.003,v+.002,i===2||i===3?.32:.997,v+.248));
+          const box=B.MeshBuilder.CreateBox("freight",{width:8.8,depth:2.7,height:2.82,faceUV:uv},scene);
+          box.position.set(a,y+1.26+level*2.82,b);parts.push(box);
+        }
+        ctx.fillStyle="#201e2190";ctx.fillRect(a-4.5-levels*2.5,b-.7,9+levels*2.5,2.3+levels*1.6);
+      }
+      if(!parts.length)return;
+      const m=B.Mesh.MergeMeshes(parts,true,true);
+      m.material=mat;m.name="freight";m.metadata={castShadow:true,walkable:true};
+      m.checkCollisions=true;m.freezeWorldMatrix();
+    }
+    yard(428,430,6);yard(459,470,6);yard(391,422,9);yard(-482,-493,3);
+    for(const place of Game.settlements.places){
+      const x=Math.round(place.x+28),z=Math.round(place.z-23);
+      if(Math.hypot(x-330,z-490)>165)yard(x,z,6);
+    }
+  }
+  function init(scene){
+    const N=Game.device.tier==="low"?768:1024;
+    const W=Game.world,metres=Game.config.map.size/N,half=Game.config.map.half;
+    const atlas=new BABYLON.DynamicTexture("basin tint",N,scene,true);
+    const ctx=atlas.getContext(),img=ctx.createImageData(N,N),data=img.data;
+    const rng=U.rng(6732),smooth=U.smoothstep;
+    // Reuse the grid for slope and elevation. Avoid a second world generation.
+    const ground=scene.getMeshByName("terrain"),pos=ground.getVerticesData("position");
+    const res=Game.config.map.resolution,stride=res+1;
+    const h=i=>pos[i*3+1];
+    const river=Array.from({length:N},(_,i)=>W.canyonZ(i*metres-half));
+    for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+      const x=i*metres-half,z=half-j*metres,k=(j*N+i)*4;
+      const u=i*res/N,v=j*res/N,a=Math.floor(u)+Math.floor(v)*stride;
+      const dx=u%1,dz=v%1;
+      const y=U.mix(U.mix(h(a),h(a+1),dx),U.mix(h(a+stride),h(a+stride+1),dx),dz);
+      const warp=U.fbm(x*.023,z*.024,4)-.5;
+      const grit=U.fbm(x*.094+warp,z*.087,3);
+      const fan=U.noise(x*.009+warp,z*.014+grit*.52);
+      const seams=Math.sin(y*1.12+warp*6+grit*3);
+      const rock=smooth(.51,.78,fan+.24*warp+.36*(grit-.5)+.1*seams);
+      const bed=Math.abs(z-river[i]+warp*35+12*Math.sin(x*.046));
+      const wash=1-smooth(3,19,bed+grit*6);
+      const stripe=1-smooth(.3,3.8,Math.abs(bed-5+warp*16));
+      const wind=U.noise(x*.024+warp*.6,z*.19+x*.05);
+      const light=166+45*warp+49*(grit-.5)+23*(wind-.5)+16*rng()-49*rock+26*wash-31*stripe;
+      data[k]=light*1.23-25*wash-16*rock;
+      data[k+1]=light*1.04+12*rock;
+      data[k+2]=light*.91+30*rock+14*wash;data[k+3]=255;
+    }
+    ctx.putImageData(img,0,0);
+    ctx.translate(N/2,N/2);ctx.scale(1/metres,-1/metres);
+    // Worn shoulders and branching tire marks, drawn in map coordinates.
+    ctx.lineCap="round";ctx.lineJoin="round";
+    for(const path of Game.roads.paths){
+      ctx.beginPath();for(const p of path.pts)ctx.lineTo(p.x,p.z);
+      ctx.strokeStyle="#edba8240";ctx.lineWidth=14;ctx.stroke();
+      ctx.strokeStyle="#332c2c68";ctx.lineWidth=8;ctx.stroke();
+    }
+    for(const place of Game.settlements.places){
+      const pad=ctx.createRadialGradient(place.x,place.z,0,place.x,place.z,62);
+      pad.addColorStop(0,"#d2ad7abc");pad.addColorStop(1,"#edb47800");
+      ctx.fillStyle=pad;ctx.fillRect(place.x-62,place.z-62,124,124);
+      for(let k=0;k<4;k++){
+        ctx.beginPath();ctx.moveTo(place.x-35,place.z+k*10-20);
+        ctx.lineTo(place.x+28,place.z+k*10-20);
+        ctx.lineTo(place.x+38,place.z+28);
+        ctx.strokeStyle="#5a4b4344";ctx.lineWidth=2;ctx.stroke();
+      }
+    }
+    freight(scene,ctx);
+    function shade(x,z,w,d){
+      ctx.save();ctx.translate(x,z);ctx.scale(w,d);
+      const g=ctx.createRadialGradient(0,0,0,0,0,1);
+      g.addColorStop(0,"#181720b0");g.addColorStop(1,"#241e2200");
+      ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
+    }
+    // Sun-facing walls stay bright. Offset the scuffed ground on the opposing
+    // side so roof silhouettes read beyond the real-time shadow distance.
+    for(const {spec:b} of Game.buildings.list){
+      shade(b.x-3,b.z+2,b.w+5,b.d+5);
+      ctx.save();ctx.translate(b.x,b.z);
+      ctx.rotate(-(b.yaw||0));
+      ctx.strokeStyle="#e8cba052";ctx.lineWidth=2;
+      ctx.strokeRect(-b.w/2-3,-b.d/2-3,b.w+6,b.d+6);
+      ctx.restore();
+      const reach=Math.min(b.h,10)*(1-b.ruin*.7);
+      for(let i=1;i<=3;i++){
+        ctx.save();ctx.translate(b.x-reach*i/3,b.z+reach*i*.22);
+        ctx.rotate(-(b.yaw||0));ctx.fillStyle="#1b202a43";
+        ctx.fillRect(-b.w/2,-b.d/2,b.w,b.d);ctx.restore();
+      }
+    }
+    // Bands of scrub and exposed stone read at aircraft altitude even after
+    // the individual grass meshes have streamed out.
+    ctx.fillStyle="#342f23a0";
+    for(let i=0;i<2600;i++){
+      const x=(rng()-.5)*1380,z=(rng()-.5)*1380;
+      if(U.noise(x*.011,z*.014)<.47||Game.roads.weight(x,z)>.1)continue;
+      for(let j=0;j<18;j++){
+        const size=.55+rng()**2*2.7;
+        ctx.fillRect(x+(rng()-.5)*34,z+(rng()-.5)*16,size,size*.75);
+      }
+    }
+    for(const b of Game.rocks.clusters)shade(b.x,b.z,b.r+4,b.r+4);
+    const towers=[[-452,-471],[420,400],[112,343],[-165,-148],[294,-363],[-305,222]];
+    towers.forEach(([x,z],i)=>{
+      if(Game.roads.weight(x,z)>.15||Game.settlements.blocked(x,z)||Game.rocks.blocked(x,z,5))return;
+      outpost(scene,x,z,i);
+      shade(x,z,9,9);shade(x-16,z+11,7,6);
+    });
+    for(const m of scene.meshes){
+      if(m.name==="armyTentBody")shade(m.position.x-1,m.position.z+1,5,5);
+    }
+    atlas.update();atlas.level=1.19;atlas.anisotropicFilteringLevel=4;
+    const mat=ground.material;
+    mat.ambientTexture=atlas;
+    mat.diffuseTexture.level=1.32;
+    new Gravel(mat);
+  }
+  let groundFog;
+  function update(){
+    const scene=Game.scene;
+    groundFog??=scene.fogDensity;
+    const eye=scene.activeCamera.position;
+    const clearance=eye.y-Game.world.heightAt(eye.x,eye.z);
+    scene.fogDensity=groundFog*(1-.37*U.smoothstep(12,110,clearance));
+  }
+  return {init,pad,update};
+})();

@@ -264,6 +264,7 @@ Game.props = (function () {
     const pickType = () => { const r = rand(); return r < 0.32 ? "truck" : r < 0.46 ? "tanker" : r < 0.62 ? "bus" : "car"; };
     const LEN = { truck: 9, tanker: 9, bus: 10.4, car: 4.3 };
     const ok = (x, z, type) => {
+      if(W.padClearance(x,z,6))return false;
       const h = LEN[type] / 2;
       if (Math.max(Math.abs(x), Math.abs(z)) > lim || W.slopeAt(x, z) > 0.3) return false;
       if (S.blocked(x, z) || S.blocked(x + h, z) || S.blocked(x - h, z) || S.blocked(x, z + h) || S.blocked(x, z - h)) return false;

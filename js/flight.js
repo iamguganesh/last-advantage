@@ -38,22 +38,23 @@ Game.flight = (() => {
         const v = s.speed;
         const drag = 15 * (v / model.speed) ** 2 + 3 * Math.abs(s.roll) + Math.max(0, s.vy) * 0.28;
         const braking = s.grounded && power <= 0 ? 9 : 0;
-        s.speed = bound(v + h * (18 * power - drag - braking), 0, model.speed);
+        s.speed = bound(v + h * (18 * power * (power>0?bound((s.height-1)/4,0,1):1) - drag - braking), 0, model.speed);
         const authority = bound((v - 20) / 25, 0, 1);
-        s.roll = damp(s.roll, s.grounded ? 0 : -turn * 1.08, 3, h);
+        s.roll = damp(s.roll, s.grounded ? 0 : -turn * (.12+.96*authority), 3, h);
         const rate = s.grounded
           ? turn * Math.min(0.65, v * 0.035)
-          : ((-g * Math.tan(s.roll)) / Math.max(28, v)) * authority;
+          : turn*(1-authority)*.88 + ((-g * Math.tan(s.roll)) / Math.max(28, v)) * authority;
         s.yaw += h * (returning && !s.grounded ? turn * Math.max(0.62, Math.abs(rate)) : rate);
         s.vx = s.speed * Math.sin(s.yaw);
         s.vz = s.speed * Math.cos(s.yaw);
-        // Trim targets level flight. Wing lift is capped by airspeed squared.
-        const maxLift = 1.28 * (v / 38) ** 2;
+        // Blend vertical thrust into wing lift as forward speed increases.
+        const fan=1-bound((v-24)/20,0,1);
+        const maxLift = 1.28 * (v / 38) ** 2 + 2.25*fan;
         const trim = 1 + collective * 1.25 - s.vy * 0.125;
         const liftG = bound(trim, 0, maxLift) * Math.cos(s.roll);
         s.vy += h * g * (liftG - 1);
         s.stall = !s.grounded && maxLift * Math.cos(s.roll) < 0.95;
-        s.pitch = damp(s.pitch, Math.atan2(s.vy, Math.max(v, 30)) + 0.065 * lift * authority, 4, h);
+        s.pitch = damp(s.pitch, Math.atan2(s.vy, Math.max(v, 30))*authority + 0.065 * lift * authority, 4, h);
       } else {
         s.rpm = damp(s.rpm, 1, 1.8, h);
         s.yaw += h * turn * model.turn * s.rpm;

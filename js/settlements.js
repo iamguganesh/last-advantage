@@ -16,7 +16,7 @@ Game.settlements = (function () {
     return false;
   }
 
-  function special(x, z, rad) {   // keep clear of the camp, the base and resource sites
+  function special(x, z, rad) { if(Game.world.padClearance(x,z,rad))return true;   // keep clear of the camp, the base and resource sites
     const W = Game.world;
     if (Math.hypot(x - W.teamASpawn.x, z - W.teamASpawn.z) < 95 + rad) return true;
     if (Math.hypot(x - W.teamBBase.x, z - W.teamBBase.z) < 170 * K + rad) return true;

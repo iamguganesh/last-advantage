@@ -293,7 +293,7 @@ Game.ui = (function () {
       ? "Five rifles for twenty survivors. Reach R for supplies and take out Team B."
       : Game.room && Game.network.guest
         ? "Defend the airfield. Cover your pilot and eliminate Team A."
-        : "You start armed. Pilot the "+Game.aircraft.type+" or defend the airfield on foot.";
+        : "Reach the mountain pad at G9 to fly the "+Game.aircraft.type+". Follow the cyan H.";
   }
 
   function renderTeam() {

@@ -13,16 +13,16 @@ function run(jet, hz = 60) {
 }
 const j = run(true);
 j.fly(2, 0, 0, 1);
-assert.ok(j.s.grounded, "jets cannot hover");
+assert.ok(j.s.height>8 && j.s.speed===0 && j.p.z===0,"vertical lift");
 j.fly(1, 1, 0, 1);
-assert.ok(j.s.grounded && j.s.speed > 0, "runway roll");
+assert.ok(!j.s.grounded && j.s.speed>0,"forward transition");
 j.fly(3, 1, 0, 1);
 assert.ok(j.s.height > 5 && j.s.speed > 40, "rotation");
 j.fly(1, 1, 1, 0);
 assert.ok(j.s.roll < 0 && j.s.yaw > 0, "banked turn");
 j.s.speed = 16;
 j.fly(0.25, 0, 0, 1);
-assert.ok(j.s.stall, "insufficient airspeed");
+assert.ok(!j.s.stall && j.s.vy>0,"lift fan re-engages");
 const h = run(false);
 h.fly(4, 0, 0, 1);
 assert.ok(h.s.height > 10);

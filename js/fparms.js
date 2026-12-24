@@ -120,7 +120,7 @@ Game.fparms = (function () {
 
   // dark coyote leather-like glove: grain, stitching, worn patches
   function paintGlove(c, hc, S, rand) {
-    c.fillStyle = "rgb(84,68,50)"; c.fillRect(0, 0, S, S);
+    c.fillStyle = "rgb(49,44,39)"; c.fillRect(0, 0, S, S);
     hc.fillStyle = "rgb(128,128,128)"; hc.fillRect(0, 0, S, S);
     speckle(c, hc, S, rand, 9000);
     for (let i = 0; i < 18; i++) {                                       // worn, lighter patches
@@ -188,7 +188,11 @@ Game.fparms = (function () {
       for (let s = 0; s < 3; s++) {
         const seg = node(p); seg.rotation.x = curls[i][s]; if (s > 0) seg.position.z = L[s - 1];
         const cap = along(MB.CreateCapsule("finger", { radius: 0.0105 - s * 0.0007, height: L[s] + 0.012, tessellation: 8, capSubdivisions: 3 }, scene));
-        cap.position.z = L[s] / 2; mesh("glove", cap, seg); p = seg;
+        cap.position.z = L[s] / 2; mesh(s===2?"hard":"glove",cap,seg); p=seg;
+        if(s!==2){
+          const band=along(MB.CreateCylinder("reinforcement",{diameter:.0218-s*.0014,height:.005,tessellation:10},scene));
+          band.position.z=L[s]*.7;mesh(s?"hard":"tan",band,seg);
+        }
       }
     }
     const th1 = node(hand); th1.position.set(-side * 0.040, 0.0, 0.105); th1.rotation.set(-0.25, -side * 0.35, 0);

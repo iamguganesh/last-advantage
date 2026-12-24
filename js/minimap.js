@@ -43,7 +43,7 @@ Game.minimap = (function () {
     const tip=document.createElement("button");
     tip.textContent="CLOSE";
     tip.style.cssText="margin-top:2vh;padding:12px 18px;border:1px solid #ffd08988;background:#33291f;color:#ffd089;font:inherit;cursor:pointer";
-    legend.innerHTML='<span style="color:#eab764;letter-spacing:.14em">TACTICAL MAP</span><h2 style="margin:0 0 3vh">DUST BASIN</h2><div style="color:#86dfff">A　Survivor camp</div><div style="color:#ff9284">B　Airfield</div><div style="color:#ffda69">R　Supply depot</div><div id="rideKey" style="color:#a5e4a0">D　Nearest bike</div><div style="margin-top:3vh;color:#cabda7">1 square = 150 m</div>';
+    legend.innerHTML='<span style="color:#eab764;letter-spacing:.14em">TACTICAL MAP</span><h2 style="margin:0 0 3vh">DUST BASIN</h2><div style="color:#86dfff">A　Survivor camp</div><div style="color:#ff9284">B　Airfield</div><div style="color:#6bffea">H　Summit pad</div><div style="color:#ffda69">R　Supply depot</div><div id="rideKey" style="color:#a5e4a0">D　Nearest bike</div><div style="margin-top:3vh;color:#cabda7">1 square = 150 m</div>';
     const screenButton=document.createElement("button");
     screenButton.id="mapScreen";
     screenButton.dataset.screen="";
@@ -127,6 +127,7 @@ Game.minimap = (function () {
       const n=Game.bike.nearest(cam.position.x,cam.position.z);
       if(n.bike)out.push({x:n.bike.s.x,z:n.bike.s.z,color:"#7ffa93",letter:"D"});
     }
+    out.push({...W.summit,color:"#5dffec",letter:"H"});
     if (SHOW_BASE_B) out.push({ x: W.teamBBase.x, z: W.teamBBase.z, color: "#f44", letter: "B" });
     const r = Game.resources && Game.resources.site;
     if (r) out.push({ x: r.x, z: r.z, color: "#fd2", letter: "R" });
@@ -150,7 +151,11 @@ Game.minimap = (function () {
       let sx = dx * ca - dy * sa, sy = dx * sa + dy * ca;
       const d = Math.hypot(sx, sy), far = d > lim;
       if (far) { sx *= lim / d; sy *= lim / d; }
-      dot(c, R + sx, R + sy, far ? 4 : 5.5, p.color);
+      dot(c,R+sx,R+sy,p.letter==="H"?10:far?4:5.5,p.color);
+      if(p.letter==="H"){
+        c.font="bold 15px sans-serif"; c.textAlign="center";c.textBaseline="middle";c.fillStyle="#112128";
+        c.fillText("H",R+sx,R+sy);
+      }
     }
     c.save(); c.translate(R, R);                                                              // you: an arrow pointing up
     c.beginPath(); c.moveTo(0, -8); c.lineTo(6, 7); c.lineTo(0, 3.5); c.lineTo(-6, 7); c.closePath();

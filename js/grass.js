@@ -123,7 +123,7 @@ Game.grass = (function () {
     const obstacles=Game.buildings.list.map(b=>b.spec).filter(b=>
       Math.abs(b.x-originX-25)<55 && Math.abs(b.z-originZ-25)<55);
     function free(x,z){
-      return Math.max(Math.abs(x),Math.abs(z))<HALF-65 &&
+      return !W.padClearance(x,z,0) && Math.max(Math.abs(x),Math.abs(z))<HALF-65 &&
         !(Math.abs(z-W.teamBBase.z)<12 && Math.abs(x-W.teamBBase.x)<151) &&
         Game.roads.weight(x,z)<.32 &&
         !obstacles.some(b=>Math.hypot(b.x-x,b.z-z)<Math.hypot(b.w,b.d)*.5);

@@ -146,8 +146,9 @@ PLAYABLE
 
 AIRCRAFT AND HEAVY WEAPONS
 --------------------------
-A round randomly selects a helicopter or a jet. On Team B, go to the
-middle of the runway and press E or USE within 12 m. Only one aircraft
+A round randomly selects a helicopter or a VTOL jet. From Team B, head
+west-northwest to the cyan H at G9, about 262 m from the airfield.
+Reach the mountain pad and press E or USE within 12 m. Only one aircraft
 spawns. A destroyed aircraft stays out until the next round.
 The helicopter has moving main and tail rotors. Jet landing gear retracts
 after takeoff and extends automatically near the ground. Cargo trucks and
@@ -156,11 +157,10 @@ fuel tankers are stationary scenery.
 * W/S control thrust and A/D turn. Use Space to climb and Ctrl to descend.
   On phones use the stick and tap CLIMB or DOWN. Tap the same button
   again to level out. Drag or move the mouse to aim independently.
-  Jets need a runway. Hold W and Space until airborne, then keep enough
-  thrust to stay above stall speed (about 34 m/s with wings level).
-  Banked turns reduce vertical lift. When STALL appears, level the wings
-  and accelerate. Approach on level terrain, ease off the power, descend
-  gently, and use S to brake once on the ground.
+  Lift straight up with Space or CLIMB. Apply forward thrust after
+  clearing the pad. The jet transitions from vertical thrust to wing
+  lift between 24 and 44 m/s. Brake with S or pull the stick back to
+  slow to a hover, then descend gently over clear, level ground.
   Helicopters need a moment to spin up. They can hover and reverse, and
   they drift as they slow down. Allow room to stop before landing.
   Both aircraft maintain world altitude over changing terrain. Watch for
@@ -235,6 +235,7 @@ Playwright. Set CHROME if the executable is outside /usr/bin/chromium.
 With python -m http.server 8090 running in another terminal
 
     node tests/smoke.cjs
+    node tests/summit.cjs
     node tests/mobile.cjs
     node tests/install.cjs  (also needs unzip)
 

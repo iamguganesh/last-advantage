@@ -18,6 +18,8 @@ Game.world = (function () {
   const EDGE = 170 * K;            // width of the rising rock wall at the map edge
   let ready = false;
 
+  const summit={x:200,z:530,y:0};
+  const padClearance=(x,z,r)=>Math.hypot(x-summit.x,z-summit.z)<26+r;
   const teamASpawn = { x: C.teamA.spawn.x, y: 0, z: C.teamA.spawn.z };
   const teamBBase = { x: C.teamB.base.x, y: 0, z: C.teamB.base.z };
 
@@ -68,14 +70,22 @@ Game.world = (function () {
       const t = 1 - U.smoothstep(zn.radius, zn.radius + zn.blend, d);
       if (t > 0) h += (zn.h - h) * t;
     }
-    h += 120 * U.smoothstep(HALF - EDGE, HALF - 20 * K, Math.max(Math.abs(x), Math.abs(z)));  // edge walls
+    const edge=Math.max(Math.abs(x),Math.abs(z));
+    if(edge>HALF-EDGE-55){
+      const folds=U.fbm(x*.016,z*.016,4);
+      h+=(64+125*folds)*U.smoothstep(HALF-EDGE-55*folds,HALF-15,edge);
+    }
     return h;
   }
 
   // final ground height = base terrain, smoothed flat along roads (roads.js)
   function heightAt(x, z) {
     const h = baseHeightAt(x, z);
-    return (Game.roads && Game.roads.ready()) ? Game.roads.apply(x, z, h) : h;
+    const terrain=(Game.roads && Game.roads.ready()) ? Game.roads.apply(x,z,h) : h;
+    const dx=x-summit.x,dz=z-summit.z;
+    if(Math.abs(dx)>170||Math.abs(dz)>170)return terrain;
+    const shoulder=154+14*Math.tanh(dx/40);
+    return summit.y+(terrain-summit.y)*U.smoothstep(31,shoulder,Math.hypot(dx,dz));
   }
   function slopeBaseAt(x, z) {                    // slope before roads are cut in (used to plan the roads)
     const s = 3;
@@ -112,6 +122,7 @@ Game.world = (function () {
     zones.push({ x: teamBBase.x, z: teamBBase.z, radius: 200 * K, blend: 160 * K });
     for (const s of sites) zones.push({ x: s.x, z: s.z, radius: 30, blend: 25 });
     for (const zn of zones) zn.h = rawHeight(zn.x, zn.z);
+    summit.y=rawHeight(teamBBase.x,teamBBase.z)+49;
     if (Game.roads) Game.roads.generate();          // plan and rasterise the road network before anything stands on the ground
 
     teamASpawn.y = heightAt(teamASpawn.x, teamASpawn.z);
@@ -129,20 +140,20 @@ Game.world = (function () {
     const V = BABYLON.VertexBuffer;
 
     // Cool skylight balances sunlit earth and warm highlights.
-    const haze = new BABYLON.Color3(.82,.77,.715);
+    const haze = new BABYLON.Color3(.76,.77,.78);
     scene.clearColor = new BABYLON.Color4(haze.r, haze.g, haze.b, 1);
     scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
-    scene.fogDensity = Game.device.tier==="low" ? .00195 : Game.device.tier==="medium" ? .0016 : .0006;
+    scene.fogDensity = Game.device.tier==="low" ? .00125 : Game.device.tier==="medium" ? .00112 : .00093;
     scene.fogColor = haze;
 
     const hemi = new BABYLON.HemisphericLight("sky", new BABYLON.Vector3(0, 1, 0), scene);
-    hemi.intensity = .68;
+    hemi.intensity = .57;
     hemi.diffuse = new BABYLON.Color3(.84,.91,1);
     hemi.groundColor = new BABYLON.Color3(.55,.50,.44);   // soft purple in the shadows
     hemi.specular = new BABYLON.Color3(0, 0, 0);
 
     const sun = new BABYLON.DirectionalLight("sun", new BABYLON.Vector3(-.79,-.75,.52), scene);   // low sun = long shadows
-    sun.intensity = 1.16;
+    sun.intensity = 1.32;
     sun.diffuse = new BABYLON.Color3(1,.92,.79);
     sun.specular = new BABYLON.Color3(.64,.60,.53);
     Game.sun = sun;   // later: shadows
@@ -166,12 +177,12 @@ Game.world = (function () {
       for(let i=0;i<=2048;i++){
         const a=i*Math.PI/1024,x=13*Math.cos(a)+30*k,z=13*Math.sin(a);
         const ridges=U.fbm(x,z,6);
-        ctx.lineTo(i,90+13*k-68*ridges-11*U.smoothstep(.54,.6,ridges));
+        ctx.lineTo(i,104+12*k-64*ridges-11*U.smoothstep(.54,.6,ridges));
       }
       ctx.lineTo(2048,256);ctx.fillStyle=color;ctx.fill();
     }
-    const mist=ctx.createLinearGradient(0,36,0,98);
-    mist.addColorStop(0,"rgba(220,202,179,0)");mist.addColorStop(1,"#d1c5b7");
+    const mist=ctx.createLinearGradient(0,53,0,127);
+    mist.addColorStop(0,"rgba(220,202,179,0)");mist.addColorStop(1,"#c2c5c7");
     ctx.fillStyle=mist;ctx.fillRect(0,36,2048,220);
     skyline.hasAlpha=true;skyline.wrapV=BABYLON.Texture.CLAMP_ADDRESSMODE;skyline.update();
     const belt=BABYLON.MeshBuilder.CreateCylinder("skyRidge",{diameter:4800,height:1400,
@@ -231,8 +242,6 @@ Game.world = (function () {
     const mat=Game.surfaces.apply(new BABYLON.StandardMaterial("terrainMat",scene),"sandy_gravel_02",C.map.size/5,C.map.size/5,.49);
     mat.diffuseColor.set(.85,1.13,1.13); mat.diffuseTexture.level=1.41;
     // Combine close gravel with dunes on a different scale to hide the repeat.
-    mat.ambientTexture=Game.surfaces.texture(scene,"aerial_sand.webp",C.map.size/63);
-    mat.ambientTexture.level=1.76;
     ground.material = mat;
     ground.checkCollisions = false;   // the player follows heightAt() instead; testing 45k triangles every frame would be slow
 
@@ -240,6 +249,7 @@ Game.world = (function () {
     const strip = BABYLON.MeshBuilder.CreateGround("airstrip", { width: 400 * K, height: 30 * K }, scene);
     strip.position.set(teamBBase.x, teamBBase.y + 0.2, teamBBase.z);
     Game.surfaces.runway(scene,strip);
+    Game.basin.pad(scene,summit);
 
     // --- debug markers (turn off in config.js) ---
     if (C.debugMarkers) {
@@ -259,5 +269,5 @@ Game.world = (function () {
     if (Game.roads) Game.roads.build(scene);       // the road surface meshes
   }
 
-  return { prepare, build, heightAt, baseHeightAt, slopeAt, slopeBaseAt, canyonZ, sites, bikeSpots, teamASpawn, teamBBase };
+  return { prepare, build, heightAt, baseHeightAt, slopeAt, slopeBaseAt, canyonZ, sites, bikeSpots, teamASpawn, teamBBase, summit, padClearance };
 })();
