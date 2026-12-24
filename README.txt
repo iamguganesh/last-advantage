@@ -146,7 +146,9 @@ PLAYABLE
 
 AIRCRAFT AND HEAVY WEAPONS
 --------------------------
-A round randomly selects a helicopter or a VTOL jet. From Team B, head
+Before deploying solo, select Team B and tap VTOL JET or HELICOPTER.
+The highlighted aircraft spawns at G9. The initial choice is randomized.
+Rooms and automatic round restarts keep random selection. From Team B, head
 west-northwest to the cyan H at G9, about 262 m from the airfield.
 Reach the mountain pad and press E or USE within 12 m. Only one aircraft
 spawns. A destroyed aircraft stays out until the next round.
@@ -236,6 +238,7 @@ With python -m http.server 8090 running in another terminal
 
     node tests/smoke.cjs
     node tests/summit.cjs
+    node tests/stride.cjs
     node tests/mobile.cjs
     node tests/install.cjs  (also needs unzip)
 

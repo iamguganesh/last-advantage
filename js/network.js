@@ -102,7 +102,8 @@ Game.network = (() => {
     b.cr = data.crouch ? 1 : 0;
     b.pr = 0;
     b.moving = !!data.moving;
-    b.spd = b.moving ? 4 : 0;
+    b.spd = b.moving ? Math.max(0,Math.min(6.6,Number(data.speed)||4)) : 0;
+    b.walkDir = Number.isFinite(data.walkDir) ? data.walkDir : b.yaw;
     b.seated=Game.bike.list.some(m=>m.remoteSlot===id);
     b.state = data.fire || data.aim ? "combat" : "patrol";
     b.root.position.set(b.x, b.y - 0.4 * b.cr, b.z);
@@ -202,7 +203,7 @@ Game.network = (() => {
       b.pilot,
       !!b.crate,
       b.aim>.45,
-      !!(b.bike || b.seated),
+      !!(b.bike || b.seated), cm(b.spd), cm(b.walkDir),
     ]);
     const c = cam.position;
     list.push([
@@ -219,6 +220,7 @@ Game.network = (() => {
       false,
       a.flying || !Game.player.active,
       false, Game.player.state.aiming || Game.player.wantsFire(), !!Game.bike.riding,
+      cm(Game.player.state.speed), cm(Game.player.state.walkDir||0),
     ]);
     send({
       round,
@@ -277,7 +279,7 @@ Game.network = (() => {
       g.taken = msg.guns[i];
       g.root.setEnabled(!g.taken);
     });
-    msg.list.forEach(([x, y, z, yaw, hp, ammo, hasGun, moving, cr, pr, heavy, hidden, carrying, aiming, seated], i) => {
+    msg.list.forEach(([x, y, z, yaw, hp, ammo, hasGun, moving, cr, pr, heavy, hidden, carrying, aiming, seated, spd=4, walkDir=yaw], i) => {
       const b = Game.bots.list[i];
       b.root.setEnabled(b !== me() && !hidden && hp > 0);
       if (b === me()) {
@@ -286,7 +288,7 @@ Game.network = (() => {
         Game.player.sync(hp);
       }
       if (b.ammo > ammo && hp > 0) Game.audio.sound("shot", new V(x, y, z));
-      Object.assign(b, { x, y, z, yaw, hp, ammo, dead: hp <= 0, hasGun, moving, cr, pr, spd: 4 });
+      Object.assign(b, { x, y, z, yaw, hp, ammo, dead: hp <= 0, hasGun, moving, cr, pr, spd, walkDir });
       b.root.position.set(x, y - 0.4 * cr, z);
       b.root.rotation.y = yaw;
       b.state=aiming?"combat":"patrol";
@@ -334,7 +336,7 @@ Game.network = (() => {
         pitch: c.rotation.x,
         aim: Game.player.state.aiming,
         crouch: Game.player.state.crouch,
-        moving: Game.player.state.moving,
+        moving: Game.player.state.moving, speed: Game.player.state.speed, walkDir: Game.player.state.walkDir,
         fire: Game.player.wantsFire() && (!Game.weapons.has || Game.fparms.isArmed()),
         ride: Game.bike.riding ? Game.bike.pose(Game.bike.riding) : undefined,
         action,

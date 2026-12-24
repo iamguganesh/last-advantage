@@ -552,24 +552,30 @@ Game.bots = (function () {
     function animate(b, dt) {
     const lerp = (p, q, t) => p + (q - p) * t;
     b.vs += ((b.moving ? b.spd : 0) - b.vs) * Math.min(1, dt * 8);
-    const cr = b.cr, pr = b.pr, run = clamp01((b.vs - 1.7) / 1.9), wk = clamp01(b.vs / 1.0);
+    const cr = b.cr, pr = b.pr, run = clamp01((b.vs - 2) / 3.8), wk = clamp01(b.vs / 1.0);
     const still = clamp01(1 - b.vs / 1.0), air = clamp01((b.jy || 0) * 4), land = Math.min(1, (b.land || 0) * 4);
     b.t += dt;
     b.gun.setEnabled(b.hasGun && !b.bike && !b.seated);
     const idle = still * (1 - b.aim) * (1 - pr);
     b.head.rotation.y = idle * .32 * Math.sin(b.t * 1.55);
     b.head.rotation.x = idle * .045 * Math.sin(b.t * 2.4) - .035 * wk * Math.cos(b.ph * 2);
-    b.ph += dt * b.vs * (4.2 - 1.5 * run) * (1 + 0.8 * cr + 3 * pr);
+    // Keep the torso facing the target while the feet travel across or backwards.
+    const travel=b.walkDir-b.yaw;
+    const forward=Math.cos(travel), lateral=Math.sin(travel);
+    if(b.moving && !b.seated && !b.bike)
+      b.ph+=dt*Math.min(12,b.spd*(3.85-2.05*run)*(1+.17*cr+1.2*pr))*(1-air);
+    const upright=wk*(1-cr)*(1-pr)*(1-air)*(b.seated||b.bike ? 0 : 1);
     const A = (0.45 + 0.30 * run) * wk * (1 - 0.4 * cr), Kn = (0.9 + 0.5 * run) * wk;
     for (const L of b.legs) {
       const r = L.s > 0, p = b.ph + (r ? 0 : Math.PI), sw = Math.sin(p), up = Math.max(0, Math.cos(p));
-      let th = -A * sw, sh = Kn * up;                                                        // walk / run
+      let sh = Kn * up + .12*wk*Math.max(0,-Math.cos(p));
+      let th = -A * sw * forward - .44*sh;                                                        // walk / run
       th = lerp(th, lerp(-0.9 + th * 0.6, r ? -0.5 : -1.45, still), cr);                      // crouch: squat-walk, kneel on right knee when still
       sh = lerp(sh, lerp(1.5 + sh * 0.5, r ? 1.9 : 2.1, still), cr);
       th = lerp(th, -0.35, land * (1 - cr)); sh = lerp(sh, 0.7, land * (1 - cr));            // landing: knees absorb
       th = lerp(th, r ? -0.9 : -0.45, air); sh = lerp(sh, r ? 1.4 : 0.9, air);               // in the air: knees tucked
       th = lerp(th, 0.12 * sw * wk, pr); sh = lerp(sh, 0.15 + 0.5 * up * wk, pr);             // prone: legs back, crawl kick
-      L.th.rotation.x = th; L.sh.rotation.x = sh; L.th.rotation.z = L.s * 0.12 * pr;
+      L.th.rotation.x = th; L.sh.rotation.x = sh; L.th.rotation.z = L.s * 0.12 * pr + .42*lateral*sw*upright;
     }
     if(b.seated)for(const leg of b.legs){
       leg.th.rotation.x=-1.25;
@@ -577,14 +583,15 @@ Game.bots = (function () {
     }
     b.drop = lerp(0.26, 0.49, still) * cr * (1 - air) + 0.06 * land;                        // hips go down
     b.bob = 0.28 * (1 - Math.cos(A * Math.abs(Math.sin(b.ph)))) * (1 - pr) * (1 - air);
-    b.root.rotation.x = 0.07 * run + 0.15 * cr * (1 - still) + 0.1 * land;                  // body lean
+    b.root.rotation.z = upright*(.023*Math.sin(b.ph)-.085*lateral);
+    b.root.rotation.x = (.055+.105*run)*forward*upright + 0.15 * cr * (1 - still) + 0.1 * land;                  // body lean
     const aimT = (b.state === "combat" || b.state === "search" || pr > 0.5) ? 1 : 0;
     b.aim += (aimT - b.aim) * Math.min(1, dt * 5);
     const sway=Math.sin(b.ph), breath=Math.sin(b.t*2.2)*still;
     const raise=b.aim*(1-pr);
     const pitch=.42*(1-b.aim)+.045*sway*wk*(1-pr)-1.4*pr-b.root.rotation.x;
     const gy=.108+.184*raise+.014*Math.cos(2*b.ph)*wk+.006*breath;
-    const gx=GP[0]-.058*raise, gz=GP[2]+.091-.027*raise;
+    const gx=GP[0]-.058*raise+.026*sway*upright*(1-raise), gz=GP[2]+.091-.027*raise;
     b.gun.position.set(gx,GP[1]+gy,gz);
     b.gun.rotation.x=pitch;
     b.head.rotation.z=.12*raise;
@@ -594,7 +601,7 @@ Game.bots = (function () {
     const grip=(ry,rz)=>[gx,GP[1]+gy+ry*c-rz*s,gz+ry*s+rz*c];
     const right=grip(-.07,.03), left=grip(-.022,.296);
     for (const a of b.arms) {
-      const free = [a.s*.29, .89 + .18*run, .06 + .16*run - a.s*.27*sway*wk];
+      const free = [a.s*(.29-.05*run), .89 + .18*run - a.s*.085*sway*run, .06 + .16*run - a.s*(.24+.15*run)*sway*wk*forward];
       const hand=b.hasGun ? (a.s>0 ? right : left) : free;
       armTo(a,b.bike || b.seated ? [a.s*.31,1.13,.48] : hand);
     }

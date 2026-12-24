@@ -49,6 +49,7 @@ Game.flight = (() => {
         s.vz = s.speed * Math.cos(s.yaw);
         // Blend vertical thrust into wing lift as forward speed increases.
         const fan=1-bound((v-24)/20,0,1);
+        s.rpm=damp(s.rpm,fan,4,h);
         const maxLift = 1.28 * (v / 38) ** 2 + 2.25*fan;
         const trim = 1 + collective * 1.25 - s.vy * 0.125;
         const liftG = bound(trim, 0, maxLift) * Math.cos(s.roll);

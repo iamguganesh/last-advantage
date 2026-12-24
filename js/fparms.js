@@ -339,8 +339,8 @@ Game.fparms = (function () {
     const P = Game.player.state, G = params.general, k = (rate) => Math.min(1, dt * rate);
 
     // which state? from the real speed of the player and whether a weapon is equipped
-    const speed = P.speed || 0, moving = speed > G.moveThreshold;
-    const sprinting = moving && (P.sprint || speed > G.sprintThreshold);
+    const speed = P.speed || 0, moving = P.moving && speed > G.moveThreshold;
+    const sprinting = moving && P.sprint && speed>G.sprintThreshold;
     equip += ((armed ? 1 : 0) - equip) * k(G.equipSpeed);
     const ease = equip * equip * (3 - 2 * equip), un = 1 - equip;
     const target = { uw: un * (moving && !sprinting ? 1 : 0), us: un * (sprinting ? 1 : 0),
@@ -348,8 +348,9 @@ Game.fparms = (function () {
     const sp = { uw: params.unarmedWalk, us: params.unarmedSprint, aw: params.armedWalk, as: params.armedSprint };
     for (const key in w) {
       w[key] += (target[key] - w[key]) * k(sp[key].smoothing);                       // Lerp: each state fades in/out on its own
-      const ref = (key === "us" || key === "as") ? G.sprintSpeed : G.walkSpeed;
-      ph[key] += dt * sp[key].frequency * Math.max(0.25, Math.min(1.5, speed / ref)); // motion speed follows walking speed
+      const refSpeed=key==="as"||key==="us" ? 6.6/G.sprintSpeed : 3.8/G.walkSpeed;
+      const refFrequency={aw:3.4,as:11,uw:4,us:10}[key];
+      ph[key]+=(P.stepDelta||0)*(key==="as" ? 2 : 1)*refSpeed*sp[key].frequency/refFrequency;
     }
     strafe += ((P.strafe || 0) - strafe) * k(8);
     lagX += (Math.max(-0.06, Math.min(0.06, -P.dYaw * 4 * G.lookLag)) - lagX) * k(10);
@@ -370,6 +371,8 @@ Game.fparms = (function () {
     y -= as.dropY * w.as; z -= 0.04 * w.as;                   //    pose: rifle across the chest, tilted diagonally, muzzle up and left
     rx -= as.liftPitch * w.as; ry -= as.turnYaw * w.as; rz += as.tiltRoll * w.as;
     x += lagX * 0.4 + strafe * 0.012; rx += lagP + br * 0.003; ry += lagX; rz -= strafe * 0.05; y += br * 0.0025;
+    y-=(P.impact||0)*.046; rx+=(P.impact||0)*.085;
+    z-=Aw*.009*Math.cos(ph.aw*2-.4);
     y -= (1 - ease) * 0.40; rx += (1 - ease) * 0.5;
     // The optical axis runs down +Z through the centre of the aperture.
     sight += ((P.aiming && armed ? 1 : 0) - sight) * (1-Math.exp(-19*dt));
@@ -398,7 +401,7 @@ Game.fparms = (function () {
       py += Us * us.pumpY * Math.sin(b) - w.us * us.drop;      //    (the back-swing drops the hand toward the bottom edge)
       prx -= Us * us.pitch * Math.sin(b);
       prz -= s * Us * us.roll * step; pry -= s * Us * us.roll * 0.6 * step;   //    slight inward roll/tilt on each step
-      py -= ease * 0.35;                                       // drawing the rifle: the free hands move out of view
+      py -= (P.impact||0)*.04 + ease * 0.35;                                       // drawing the rifle: the free hands move out of view
       pry += lagX;
       p.position.set(px, py, pz); p.rotation.set(prx, pry, prz);
     }

@@ -27,9 +27,20 @@ Game.shadows = (function () {
     }
     for(const bike of Game.bike.list)project(bike.root,1.55,3.8);
     for(const b of Game.bots.list)project(b.id,1.35,1.1);
+    const aircraftShade=source.createInstance("aircraft contact");
+    aircraftShade.isPickable=false;
+    aircraftShade.scaling.set(9,1,12);
     const base=Game.world.teamBBase;
     scene.onBeforeRenderObservable.add(()=>{
       const camera=scene.activeCamera.position;
+      const a=Game.aircraft,pad=Game.world.summit;
+      const onPad=a.hp>0 && Math.abs(a.position.x-pad.x)<9 && Math.abs(a.position.z-pad.z)<9 &&
+        a.position.y<pad.y+5 && BABYLON.Vector3.DistanceSquared(camera,a.position)<120*120;
+      aircraftShade.setEnabled(onPad);
+      if(onPad){
+        aircraftShade.position.set(a.position.x,pad.y+.23,a.position.z);
+        aircraftShade.rotation.y=Math.atan2(-pad.x,-pad.z);
+      }
       for(const {m,target:ref,stationary} of items){
         const target=typeof ref==="number"?Game.bots.list[ref]?.root:ref;
         if(!target){m.setEnabled(false);continue;}
@@ -77,7 +88,9 @@ Game.shadows = (function () {
           remaining=8;
           const list=g.getShadowMap().renderList=[];
           for(const m of scene.meshes){
-            if(m.metadata?.soldier && !m.name.startsWith("botuni"))continue;
+            // Nearby actors need articulated silhouettes, including legs and heads.
+            if(m.metadata?.soldier && !m.name.startsWith("botuni") &&
+               BABYLON.Vector3.DistanceSquared(m.metadata.soldier.root.position,p)>15*15)continue;
             if(!caster(m)||!m.isEnabled()||!m.isVisible)continue;
             const sphere=m.getBoundingInfo().boundingSphere;
             if(BABYLON.Vector3.DistanceSquared(sphere.centerWorld,p)<(39+sphere.radiusWorld)**2)list.push(m);

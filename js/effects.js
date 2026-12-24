@@ -24,7 +24,15 @@ Game.effects = (function () {
 
   // ---------- 1. the look ----------
   function look() {
-    if (!Q().post) return;
+    if (!Q().post) {
+      // Grade in each material's existing shader, without a full-screen render target.
+      const ip=scene.imageProcessingConfiguration;
+      ip.toneMappingEnabled=true;
+      ip.toneMappingType=BABYLON.ImageProcessingConfiguration.TONEMAPPING_ACES;
+      ip.exposure=1.18;
+      ip.contrast=.965;
+      return;
+    }
     try {
       const pipe = new BABYLON.DefaultRenderingPipeline("lookPipe", true, scene, scene.cameras);
       pipe.fxaaEnabled = true; pipe.samples = 1;

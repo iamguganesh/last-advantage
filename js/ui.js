@@ -277,6 +277,13 @@ Game.ui = (function () {
         briefing();
       };
     }
+    for(const button of brief.querySelectorAll("[data-air]")){
+      button.onclick=()=>{
+        if(Game.room || Game.teams.role!=="B" || Game.player.active || brief.classList.contains("viewer"))return;
+        if(Game.aircraft.type!==button.dataset.air)Game.aircraft.reset(button.dataset.air);
+        briefing();
+      };
+    }
     deploy.addEventListener("click", () => {
       deploy.blur();
       Game.player.enter();
@@ -289,7 +296,13 @@ Game.ui = (function () {
     document.getElementById("side").textContent = (Game.room?"ROOM "+Game.room:"SOLO") + "  /  DESERT SURVIVAL";
     for(const button of brief.querySelectorAll("[data-team]"))
       button.setAttribute("aria-pressed",String(button.dataset.team===team));
-    document.getElementById("orders").textContent = team==="A"
+    const pick=document.getElementById("airPick");
+    pick.hidden=team!=="B" || !!Game.room || brief.classList.contains("viewer");
+    for(const button of pick.querySelectorAll("button"))
+      button.setAttribute("aria-pressed",String(button.dataset.air===Game.aircraft.type));
+    const orders=document.getElementById("orders");
+    orders.hidden=!pick.hidden;
+    orders.textContent = team==="A"
       ? "Five rifles for twenty survivors. Reach R for supplies and take out Team B."
       : Game.room && Game.network.guest
         ? "Defend the airfield. Cover your pilot and eliminate Team A."

@@ -36,6 +36,10 @@
     transform:skew(-7deg);margin:2.4vh 0 5vh;text-shadow:0 3px 14px #0003}
   #brief h1 span{color:#ffbd52}
   #brief p{max-width:min(41vw,510px);min-height:2.8em;margin:2vh 0 4vh;font:500 clamp(12px,2.7vh,19px)/1.4 Arial,sans-serif;color:#f0eee7}
+  #airPick{margin:1vh 0 2vh;align-items:center;gap:.45em;font:700 clamp(11px,2.45vh,17px) Arial,sans-serif;color:#88ebe7}
+  #airPick:not([hidden]){display:flex}
+  #airPick button{padding:0 .8em;min-height:42px;border:1px solid #ffffff52;color:white;background:#101616c9;font:inherit}
+  #airPick button[aria-pressed=true]{border-color:#ffc361;color:#ffcf7a;box-shadow:inset 0 -3px #ffc361}
   #roles{display:flex;gap:.5em}
   #brief button{cursor:pointer;font:700 clamp(11px,2.5vh,16px) Tektur,Arial,sans-serif;letter-spacing:.08em;color:#fff}
   #roles button{border:1px solid #ffffff47;padding:0 1.1em;height:clamp(44px,10vh,74px);background:#101616a8;display:flex;align-items:center;gap:.9em;text-align:left;min-width:min(18vw,225px)}
@@ -144,11 +148,14 @@
 </div>
 <section id="brief">
   <small id="side">LOADING TERRAIN</small>
-  <div id="release"><img src="icons/game-192.png" width="28" height="28" alt="">DUST BASIN · v1.2</div>
+  <div id="release"><img src="icons/game-192.png" width="28" height="28" alt="">DUST BASIN · v1.3</div>
   <h1>LAST<br><span>ADVANTAGE</span></h1>
   <div id="roles" role="group" aria-label="Starting team">
     <button data-team="A" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20v-3q0-4 5-4m10 0q5 0 5 4v3M6 21v-3q0-5 6-5t6 5v3Z"/><circle cx="12" cy="7" r="3.6"/><path d="M5 5a3 3 0 0 0 0 6M19 5a3 3 0 0 1 0 6"/></svg><span>TEAM A<em>20 survivors</em></span></button>
     <button data-team="B" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4l9 5 9-5v5l-9 5-9-5ZM3 13l9 5 9-5v4l-9 5-9-5Z"/></svg><span>TEAM B<em>5 operators</em></span></button>
+  </div>
+  <div id="airPick" hidden role="group" aria-label="Choose aircraft for this round">
+    G9 · SUMMIT <button data-air="jet">VTOL JET</button><button data-air="helicopter">HELICOPTER</button>
   </div>
   <p id="orders">Preparing the battlefield…</p>
   <div id="launch"><button id="deploy" disabled>LOADING</button>

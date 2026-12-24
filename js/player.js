@@ -11,6 +11,11 @@ Game.player = (function () {
   let yaw = 0, pitch = 0, vy = 0, onGround = false, jumpReq = false, hint = null, lastX = 0, lastZ = 0;
   let eye = EYE, crouchTog = false, kickP = 0, kickY = 0, mouseFire = false, mouseAim = false;
   let health = 100, dead = false, deadT = 0, sinceHit = 99;
+  let vx=0, vz=0, stride=0, run=0, impact=0, weight=0;
+  function resetMotion(){
+    vx=vz=stride=run=impact=weight=state.stepDelta=state.speed=state.stride=state.impact=0;
+    state.moving=state.sprint=false;
+  }
   const keys = {};
   const NOINPUT = { moveX: 0, moveY: 0, lookX: 0, lookY: 0, fire: false, aim: false, sprint: false };
   const U = () => (Game.ui && Game.ui.input) || NOINPUT;
@@ -80,7 +85,7 @@ Game.player = (function () {
     if (Game.bike.riding) {
       const d = Game.bike.dismount();
       cam.position.set(d.x, d.y + EYE, d.z); yaw = d.yaw; pitch = 0; vy = 0; cam.fov = 1.0; eye = EYE;
-      lastX = d.x; lastZ = d.z; state.speed = 0;
+      lastX = d.x; lastZ = d.z; resetMotion();
       Game.fparms.attach(cam);
     } else if (Game.bike.tryMount(cam.position.x, cam.position.z, assigned)) {
       jumpReq=false;
@@ -139,7 +144,7 @@ Game.player = (function () {
     dead = false; health = 100; sinceHit = 99; vy = 0; eye = EYE; crouchTog = false; kickP = 0; kickY = 0;
     cam.position.set(sp.x, sp.y + EYE, sp.z);
     cam.cameraDirection.set(0, 0, 0); cam.rotation.z = 0;
-    yaw = sp.yaw; pitch = 0.05; lastX = cam.position.x; lastZ = cam.position.z; state.speed = 0;
+    yaw = sp.yaw; pitch = 0.05; lastX = cam.position.x; lastZ = cam.position.z; resetMotion();
     if (Game.weapons) Game.weapons.reset();
     if (Game.ui) Game.ui.setHealth(100);
   }
@@ -158,7 +163,7 @@ Game.player = (function () {
     scene.activeCamera = cam;
     Game.fparms.attach(cam);
     active = true; vy = 0; eye = EYE; crouchTog = false; hint.style.display = isTouch() ? "none" : "block";
-    lastX = cam.position.x; lastZ = cam.position.z; state.speed = 0;
+    lastX = cam.position.x; lastZ = cam.position.z; resetMotion();
     if (!isTouch() && Game.canvas.requestPointerLock) Game.canvas.requestPointerLock();
   }
 
@@ -200,12 +205,14 @@ Game.player = (function () {
 
     if (Game.aircraft.flying) {
       jumpReq=false;
+      resetMotion();
       Game.aircraft.control(dt,cam,yaw,pitch);
       state.sprint=state.moving=state.crouch=false;
       return;
     }
     if (riding) {                                                      // ON THE BIKE: the bike drives, the camera sits on the rider's head
       jumpReq=false;
+      resetMotion();
       Game.bike.drive(dt, keys);
       yaw = Math.max(-2.2, Math.min(2.2, yaw));
       const e = Game.bike.eye();
@@ -217,7 +224,7 @@ Game.player = (function () {
       return;
     }
     cam.rotation.set(pitch - kickP, yaw + kickY, 0);
-    cam.fov += ((aimed ? ADS_FOV : 1.0) - cam.fov) * Math.min(1, dt * 10);
+
 
     let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + u.moveY;
     let r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + u.moveX;
@@ -226,11 +233,11 @@ Game.player = (function () {
 
     const ctrl = !!keys.ControlLeft;
     const wantSprint = !!(keys.ShiftLeft || keys.ShiftRight || u.sprint) && f > 0.2;
-    const sprint = wantSprint && !ctrl;
+    const sprint = wantSprint && !ctrl && !aimed && !wantsFire();
     if (sprint) crouchTog = false;                             // sprinting stands you up
     const crouching = crouchTog || ctrl;
     state.crouch = crouching;
-    const speed = (sprint ? SPRINT : WALK) * (crouching ? 0.5 : 1);
+    const speed = (sprint ? SPRINT : WALK) * (crouching ? 0.5 : aimed ? .68 : 1);
     eye += ((crouching ? EYE_CROUCH : EYE) - eye) * Math.min(1, dt * 10);
 
     let dx = 0, dz = 0;
@@ -240,9 +247,16 @@ Game.player = (function () {
       dx = (Math.sin(yaw) * f + Math.cos(yaw) * r) * speed * mag * dt;
       dz = (Math.cos(yaw) * f - Math.sin(yaw) * r) * speed * mag * dt;
     }
+    // Blend velocity in world space so reversals and turns carry momentum.
+    const response=1-Math.exp(-dt*(onGround ? (len ? 14 : 23) : 6));
+    vx+=(dx/Math.max(dt,1e-5)-vx)*response;
+    vz+=(dz/Math.max(dt,1e-5)-vz)*response;
+    dx=vx*dt; dz=vz*dt;
     const W = Game.world, p = cam.position, lim = Game.config.map.half - 30;
     const actual = Math.hypot(p.x - lastX, p.z - lastZ) / Math.max(dt, 1e-4);     // real horizontal speed (m/s), after collisions
-    state.speed += (actual - state.speed) * Math.min(1, dt * 12);
+    const measured=Math.min(actual,SPRINT);
+    state.speed += (measured-state.speed)*(1-Math.exp(-16*dt));
+    if(measured>.1)state.walkDir=Math.atan2(p.x-lastX,p.z-lastZ);
     lastX = p.x; lastZ = p.z;
     if (Math.abs(p.x + dx) > lim) dx = 0;
     if (Math.abs(p.z + dz) > lim) dz = 0;
@@ -258,12 +272,27 @@ Game.player = (function () {
     jumpReq = false;
     vy -= GRAV * dt;
     let ny = p.y + vy * dt;
-    if (ny <= groundY || (onGround && vy <= 0 && groundY - p.y > -0.8)) { ny = groundY; vy = 0; onGround = true; }
+    if (ny <= groundY || (onGround && vy <= 0 && groundY - p.y > -0.8)) {
+      if(!onGround)impact=Math.min(1,Math.max(0,(-vy-2)/4));
+      ny = groundY; vy = 0; onGround = true;
+    }
     else onGround = false;
     cam.cameraDirection.copyFromFloats(dx, ny - p.y, dz);   // Babylon moves the camera and stops it at building walls
 
-    state.moving = (dx !== 0 || dz !== 0) && onGround;
-    state.sprint = sprint;
+    state.moving = measured>.16 && onGround;
+    state.sprint = sprint && state.moving;
+    run+=((state.sprint ? 1 : 0)-run)*(1-Math.exp(-10*dt));
+    weight+=((state.moving ? Math.min(1,state.speed/2) : 0)-weight)*(1-Math.exp(-15*dt));
+    // One cycle per left/right pair. A blocked player cannot generate steps.
+    state.stepDelta=state.moving ? dt*Math.min(12,measured*(crouching ? 3.15 : 2.32-.65*run)) : 0;
+    stride+=state.stepDelta;
+    state.stride=stride;
+    state.impact=impact;
+    const motion=(aimed ? .12 : crouching ? .45 : 1);
+    cam.rotation.x+=motion*(weight*(.003+.003*run)*Math.sin(2*stride)+impact*.029);
+    cam.rotation.z=motion*weight*((.006+.007*run)*Math.sin(stride)-state.strafe*.014);
+    cam.fov+=((aimed ? ADS_FOV : 1+.052*run)-cam.fov)*(1-Math.exp(-12*dt));
+    impact*=Math.exp(-12*dt);
     Game.player.state.dYaw *= 0.5; Game.player.state.dPitch *= 0.5;   // arm lag fades out
   }
   return {

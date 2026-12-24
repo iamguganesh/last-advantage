@@ -11,6 +11,9 @@ Game.basin=(()=>{
       return {CUSTOM_FRAGMENT_UPDATE_ALPHA:`
         #ifdef DIFFUSE
         float rangeM=length(vEyePosition.xyz-vPositionW);
+        // Add fine grit in the foreground and preserve broad gravel at distance.
+        vec3 grit=TEXRD(diffuseSampler,vDiffuseUV*3.7).rgb;
+        baseColor.rgb*=mix(vec3(1.),clamp(.43+grit*1.12,.70,1.28),1.-smoothstep(2.,16.,rangeM));
         vec2 coarseUV=mat2(.128,.087,-.087,.128)*vDiffuseUV;
         vec3 gravel=TEXRD(diffuseSampler,coarseUV).rgb;
         baseColor.rgb=mix(baseColor.rgb,gravel,.25+.58*smoothstep(14.,125.,rangeM));
@@ -262,7 +265,7 @@ Game.basin=(()=>{
     atlas.update();atlas.level=1.19;atlas.anisotropicFilteringLevel=4;
     const mat=ground.material;
     mat.ambientTexture=atlas;
-    mat.diffuseTexture.level=1.32;
+    mat.diffuseTexture.level=1.48;
     new Gravel(mat);
   }
   let groundFog;

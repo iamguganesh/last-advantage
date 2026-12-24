@@ -33,7 +33,10 @@ Game.aircraft = (() => {
     ({root,rotor,tail,gear}=makeAirframe(scene,model,mats));
     root.position=p;
     root.rotation.y=heading;
-    for(const m of root.getChildMeshes())m.computeWorldMatrix(true);
+    for(const m of root.getChildMeshes()){
+      m.computeWorldMatrix(true);
+      Game.shadows?.add(m);
+    }
   }
   function makeAirframe(scene,model,mats) {
     const root = new BABYLON.TransformNode("airframe", scene);
@@ -235,7 +238,8 @@ Game.aircraft = (() => {
     panels.update();panels.anisotropicFilteringLevel=4;
     mats.olive.diffuseTexture=mats.grey.diffuseTexture=panels;
     mats.olive.diffuseColor.set(.39,.43,.31);
-    mats.grey.diffuseColor.set(.59,.64,.67);
+    mats.grey.diffuseColor.set(.35,.405,.45);
+    mats.grey.specularColor.setAll(.075);
     const reflection=Game.surfaces.texture(s,"sky.jpg");
     reflection.coordinatesMode=BABYLON.Texture.SPHERICAL_MODE;
     reflection.level=.23;

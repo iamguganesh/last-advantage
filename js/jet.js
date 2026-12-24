@@ -4,7 +4,7 @@ Game.jet = {
   ceiling: 240,
   rounds: 90,
   missiles: 2,
-  build({ loft, wheel, box, tube, panel, strut }) {
+  build({ loft, wheel, box, tube, panel, strut, rotor }) {
     // Sections run aft to forward. Blend the wing roots into the spine.
     loft("grey",[
       [-5.86,.21,.35,.31],[-4.8,.18,1.12,.55],[-3,.17,1.42,.67],
@@ -15,6 +15,16 @@ Game.jet = {
     loft("glass",[[.1,.89,.1,.11],[1,.97,.49,.36],[2,.95,.61,.53],
       [2.73,.9,.57,.48],[3.38,.79,.42,.31],[4.08,.65,.1,.06]]);
     loft("dark",[[2.7,.91,.59,.49],[2.79,.9,.58,.49]]);
+    // Dorsal lift fan, recessed grille and stationary rim behind the canopy.
+    tube("steel",1.58,1.68,.105,0,1.004,-.93);
+    tube("rubber",1.43,1.43,.038,0,1.066,-.93);
+    rotor.position.z=-.93;
+    for(let i=0;i<14;i++){
+      const a=i*Math.PI/7;
+      const point=(r,b)=>[r*Math.sin(b),1.095,r*Math.cos(b)];
+      panel("grey",[point(.14,a),point(.684,a+.21),point(.684,a+.46),point(.14,a+.37)],[0,.012,0],rotor);
+    }
+    tube("steel",.25,.36,.11,0,1.112,-.93);
     wheel(0,3.15,.265);
     for (const s of [-1, 1]) {
       wheel(s*.96,-1.15,.32);
@@ -67,7 +77,10 @@ Game.jet = {
         ],
         [0.13, 0, 0],
       );
-      box("paint", 0.16, 0.16, 0.94, s * 1.14, 2.24, -5.16);
+      panel("dark",[[s*1.063,1.81,-4.34],[s*1.15,2.38,-4.76],
+        [s*1.15,2.41,-5.65],[s*1.063,1.81,-5.56]],[.16,0,0]);
+      box("paint",.18,.09,1.02,s*1.109,2.05,-5.08);
+      box("red",.17,.075,.63,s*1.15,2.39,-5.21);
       tube("dark", 0.94, 1.12, 3.3, s * 0.65, 0.08, -4.58, Math.PI / 2);
       tube("heat", 0.75, 0.75, 0.2, s * 0.65, 0.08, -6.24, Math.PI / 2);
       tube("olive", 0.29, 0.31, 2.85, s * 3.4, -0.24, -1.53, Math.PI / 2);

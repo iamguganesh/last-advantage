@@ -85,6 +85,13 @@ const { chromium } = require("playwright"),
           Game.bots.list.every(b=>b.gun.geometry===field.geometry) &&
           view.parent===Game.fparms.rifle && !Game.scene.getMeshByName("fallbackGun");
       },team),"Loadout and field mesh for "+team);
+      assert.equal(await page.locator("#airPick").isVisible(),team==="B");
+      if(team==="B")for(const kind of ["helicopter","jet"]){
+        await page.locator('[data-air="'+kind+'"]').tap();
+        assert.ok(await page.evaluate(k=>Game.aircraft.type===k &&
+          Math.hypot(Game.aircraft.position.x-Game.world.summit.x,
+                     Game.aircraft.position.z-Game.world.summit.z)<1,kind));
+      }
     }
     const metrics = await page.evaluate(() => {
       Game.engine.stopRenderLoop();
