@@ -1,7 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#111b1c"/>
-  <path fill="#203032" d="M0 0H512L0 385Z"/>
-  <path fill="#ffbb4c" d="M120 145H150L133 183H103ZM164 145H194L177 183H147ZM208 145H238L221 183H191Z"/>
-  <path fill="#fff4dd" d="M119 198H178L146 321H211L180 370H74Z"/>
-  <path fill="#ffbb4c" d="M191 370L331 145H391L421 370H364L359 328H296L322 283H353L345 214L254 370Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="dust" x2="0" y2="1">
+      <stop stop-color="#71301c"/><stop offset=".5" stop-color="#ffae39"/><stop offset="1" stop-color="#803315"/>
+    </linearGradient>
+    <linearGradient id="lens" x2=".3" y2="1">
+      <stop stop-color="#fffdf2"/><stop offset=".36" stop-color="#ffda51"/><stop offset=".65" stop-color="#ff8d04"/><stop offset="1" stop-color="#a03206"/>
+    </linearGradient>
+    <linearGradient id="shell" x2=".86" y2=".6">
+      <stop stop-color="#ffe09b"/><stop offset=".48" stop-color="#b07a42"/><stop offset="1" stop-color="#443125"/>
+    </linearGradient>
+    <g id="half">
+      <path fill="#10191c" d="M256 62Q142 62 124 177L98 191V251L114 255L111 284L131 332L86 357L0 379V512H256Z"/>
+      <path fill="url(#shell)" d="M256 74Q157 73 138 180L177 170L199 124L188 142L158 154Q180 96 256 86Z"/>
+      <path fill="#88613e" d="M180 165L210 106L227 156Z"/>
+      <path fill="#f5ca80" d="M110 200L160 178L131 220L111 226Z"/>
+      <path fill="#453b32" d="M150 211L182 179L256 168V182L186 194L166 215L184 265L223 268L256 241V262L230 286L169 277Z"/>
+      <path fill="url(#lens)" d="M256 193L191 203L177 217L193 254L220 256L256 229Z"/>
+      <path fill="#fff9c8" d="M191 214L222 204L197 234Z"/>
+      <path fill="#c79652" d="M126 247L142 238L164 302L143 317L128 280Z"/>
+      <path fill="#3b4543" d="M256 274L228 299L174 292L193 327L256 304Z"/>
+      <path fill="#56564a" d="M255 317L207 337L231 343L255 334Z"/>
+      <path fill="#755437" d="M159 330L207 359L132 348Z"/>
+      <path fill="#293336" d="M0 409L91 369L143 387L64 401L0 459Z"/>
+    </g>
+  </defs>
+  <path fill="url(#dust)" d="M0 0H512V512H0Z"/>
+  <circle cx="256" cy="232" r="192" fill="#ffe290"/>
+  <path fill="#cc6922" d="M0 206L112 140L0 256ZM512 186L410 248L512 218ZM0 300L62 261L150 298L412 303L462 265L512 246V512H0Z"/>
+  <use href="#half"/><use href="#half" transform="translate(512 0) scale(-1 1)"/>
+  <path fill="#171e20" stroke="#967141" stroke-width="7" d="M216 91H296L284 155H228Z"/>
+  <path fill="#d2aa6c" d="M236 107H276V120H236ZM241 129H271V139H241Z"/>
+  <path fill="#fff2d2" d="M195 364H227L213 412H253L237 438H174Z"/>
+  <path fill="#ffb633" d="M246 438L298 354H333L344 438H314L312 424H289L301 404H310L307 385L277 438Z"/>
 </svg>

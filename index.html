@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Last Advantage">
 <link rel="manifest" href="game.webmanifest">
-<link rel="icon" href="icons/game-192.png">
-<link rel="apple-touch-icon" href="icons/game-192.png">
+<link rel="icon" href="icons/game-192.png?v=2">
+<link rel="apple-touch-icon" href="icons/game-192.png?v=2">
 <title>Last Advantage</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: sans-serif; }
@@ -25,6 +25,10 @@
     display:flex;flex-direction:column;align-items:flex-start;justify-content:center;
     padding:0 max(6vw,env(safe-area-inset-left));font-family:Tektur,Arial,sans-serif}
   #brief[hidden]{display:none}
+  #release{position:absolute;bottom:2.5vh;display:flex;align-items:center;gap:9px;font:700 11px Tektur,sans-serif;letter-spacing:.12em;color:#ffdc9e}
+  #release img{border-radius:6px}
+  @media(max-height:440px){#release{bottom:1.2vh;font-size:10px}#release img{width:20px;height:20px}}
+  @media(max-height:350px){#release{left:52%;bottom:2vh}}
   #brief small{display:flex;align-items:center;gap:.9em;color:#ffd080;font:700 clamp(10px,2.3vh,16px) Tektur,sans-serif;letter-spacing:.14em}
   #brief small:before,#deploy:after{content:"";display:block;width:1.65em;height:.94em;transform:skewX(-24deg);
     background:repeating-linear-gradient(90deg,currentColor 0 22%,transparent 22% 38%)}
@@ -140,6 +144,7 @@
 </div>
 <section id="brief">
   <small id="side">LOADING TERRAIN</small>
+  <div id="release"><img src="icons/game-192.png" width="28" height="28" alt="">DUST BASIN · v1.1</div>
   <h1>LAST<br><span>ADVANTAGE</span></h1>
   <div id="roles" role="group" aria-label="Starting team">
     <button data-team="A" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20v-3q0-4 5-4m10 0q5 0 5 4v3M6 21v-3q0-5 6-5t6 5v3Z"/><circle cx="12" cy="7" r="3.6"/><path d="M5 5a3 3 0 0 0 0 6M19 5a3 3 0 0 1 0 6"/></svg><span>TEAM A<em>20 survivors</em></span></button>

@@ -19,7 +19,7 @@ self.addEventListener("fetch", event => {
   const req=event.request;
   if(req.method!=="GET" || req.headers.has("Range"))return;
   const url=new URL(req.url);
-  if(req.mode==="navigate")url.search="";
+  if(req.mode==="navigate" || url.href.startsWith(scope+"icons/"))url.search="";
   const key=url.href===scope ? home : url.href;
   if(!assets.has(key))return;
   event.respondWith(caches.open(cacheName).then(async cache =>
