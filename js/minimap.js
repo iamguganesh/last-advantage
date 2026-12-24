@@ -44,12 +44,17 @@ Game.minimap = (function () {
     tip.textContent="CLOSE";
     tip.style.cssText="margin-top:2vh;padding:12px 18px;border:1px solid #ffd08988;background:#33291f;color:#ffd089;font:inherit;cursor:pointer";
     legend.innerHTML='<span style="color:#eab764;letter-spacing:.14em">TACTICAL MAP</span><h2 style="margin:0 0 3vh">DUST BASIN</h2><div style="color:#86dfff">A　Survivor camp</div><div style="color:#ff9284">B　Airfield</div><div style="color:#ffda69">R　Supply depot</div><div id="rideKey" style="color:#a5e4a0">D　Nearest bike</div><div style="margin-top:3vh;color:#cabda7">1 square = 150 m</div>';
-    legend.appendChild(tip);
+    const screenButton=document.createElement("button");
+    screenButton.id="mapScreen";
+    screenButton.dataset.screen="";
+    screenButton.textContent="FULLSCREEN";
+    legend.append(tip,screenButton);
     document.getElementById("recon").onclick=()=>openFull(true);
-    overlay.addEventListener("click",closeFull);
+    overlay.addEventListener("click",e=>{if(e.target!==screenButton)closeFull();});
     overlay.appendChild(full); overlay.appendChild(legend); document.body.appendChild(overlay);
 
 
+    window.addEventListener("resize",()=>{if(fullOpen)openFull(preview);});
     window.addEventListener("keydown", (e) => {
       if(fullOpen && (e.code==="Escape"||e.code==="KeyM")&&!e.repeat){closeFull();return;}
       if (e.code === "KeyM" && !e.repeat && Game.player && Game.player.active) toggleFull();

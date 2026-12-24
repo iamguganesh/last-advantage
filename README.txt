@@ -39,6 +39,32 @@ with the left stick, hold GAS or BOOST, and drag on the right to look.
 Hold BRAKE to slow down and reverse. REAR brakes without reversing.
 Tap EXIT to get off. On a keyboard use WASD, Shift and Space.
 
+INSTALL, DOWNLOAD AND FULLSCREEN
+--------------------------------
+For phone installation, serve the game over HTTPS. On Android tap INSTALL
+and confirm in the browser. If the prompt is unavailable, use Chrome's
+Install app or Add to Home screen menu. On iPhone or iPad open in Safari,
+tap Share, then Add to Home Screen. Enable Open as Web App if offered.
+Localhost works for testing on the same device. A plain HTTP LAN address
+does not support service workers or normal web app installation.
+
+Launch from the new icon to request fullscreen landscape mode. Browser
+tabs need user activation. The first team selection, tap on the background
+or Deploy requests fullscreen on supported browsers. Use the four-corner
+button to switch manually, or open the tactical map during a match.
+If you exit fullscreen, the game respects that choice until the next load.
+
+Let the first online visit finish loading. Once the service worker has
+cached the assets, solo play works offline while the browser keeps the
+site data. Private rooms require a network connection. The home screen
+DOWNLOAD button (ZIP on smaller phones) saves a standalone solo web
+folder with START.txt. Extract it and serve the folder over HTTP or HTTPS.
+The full repository also includes the multiplayer server and tests.
+
+After editing game files, run python tools/web_bundle.py to refresh
+bundle.js before publishing. Deploy the entire updated web folder together.
+The offline cache updates after existing game tabs close.
+
 DISPLAY AND CONTROLS
 --------------------
 Open SETTINGS on the deployment screen. Auto selects the device tier.
@@ -210,6 +236,7 @@ With python -m http.server 8090 running in another terminal
 
     node tests/smoke.cjs
     node tests/mobile.cjs
+    node tests/install.cjs  (also needs unzip)
 
 With python server.py running on port 8091
 

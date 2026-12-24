@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="preload" as="image" href="textures/deploy.webp">
+<meta name="theme-color" content="#111b1c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Last Advantage">
+<link rel="manifest" href="game.webmanifest">
+<link rel="icon" href="icons/game-192.png">
+<link rel="apple-touch-icon" href="icons/game-192.png">
 <title>Last Advantage</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: sans-serif; }
@@ -71,7 +78,30 @@
   @media(max-height:350px){#brief p{margin-bottom:2vh}#brief h1{margin:2vh 0 3vh}}
   #optionsOpen,#options button,#preset{background:#22312c;color:#fff5dc;border:1px solid #9d9d87;
     padding:10px 16px;font:bold 13px monospace;pointer-events:auto;cursor:pointer}
-  #optionsOpen{position:absolute;top:6vh;right:max(5vw,env(safe-area-inset-right))}
+  #appBar{position:absolute;top:max(4vh,env(safe-area-inset-top));right:max(5vw,env(safe-area-inset-right));display:flex;gap:6px}
+  #appBar button,#rotate button,#appHelp button,#mapScreen{cursor:pointer;display:flex;align-items:center;justify-content:center;gap:.65em;
+    min-height:44px;min-width:44px;border:1px solid #f2d8ac75;color:#fff5dc;background:#0b1114d9;padding:0 14px;font:700 12px Tektur,sans-serif}
+  #appBar svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+  #brief #appBar [data-install],#rotate [data-install],#appHelp button{border-color:#ffca70;background:#191b17e8;color:#ffcf79}
+  #appBar [data-screen]{padding:0}
+  @media(min-width:820px){#downloadGame:not(:disabled) span{display:none}#downloadGame:not(:disabled):after{content:"DOWNLOAD"}}
+  #recon:disabled canvas{background:linear-gradient(115deg,#261f18,#63533f);opacity:.7}
+  #appBar [data-screen][aria-pressed=true] path{d:path("M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6")}
+  #appBar [hidden],#rotate [hidden],#mapScreen[hidden]{display:none}
+  #appHelp{width:min(78vw,380px);background:#141e20;color:#fff7e7;border:1px solid #ffcf7980;padding:22px;max-height:76vh}
+  #appHelp::backdrop{background:#04090cbd}
+  #appHelp h2,#rotate strong{font:800 21px Tektur,sans-serif;color:#ffce78;margin:0}
+  #appHelp p{font:16px/1.5 system-ui}
+  #rotate{flex-direction:column;gap:20px;background:linear-gradient(#07101589,#071015ed),#111b1c url(textures/deploy.webp) 78% center/cover}
+  #rotate div{display:flex;gap:10px}
+  #mapScreen{margin-top:10px;font-size:11px;padding:0 9px}
+  @media(max-width:1000px),(max-height:450px){
+    #appBar{gap:4px;top:max(10px,env(safe-area-inset-top));right:max(3vw,env(safe-area-inset-right))}
+    #appBar button{padding:0 9px}
+    #optionsOpen span{display:none}
+    #brief #optionsOpen{padding:0}
+  }
+  @media(max-width:680px){#appBar [data-install] svg{display:none}#appBar button{padding:0 6px}}
   #options{background:#14221f;color:#eee8d9;border:1px solid #65736b;width:min(78vw,380px);padding:20px 24px;
     font:15px system-ui;accent-color:#ebc172;max-height:76vh;overflow:auto}
   #options::backdrop{background:#050c0cbf}
@@ -104,7 +134,10 @@
 </head>
 <body>
 <canvas id="gameCanvas"></canvas>
-<div id="rotate">Please rotate your phone to landscape</div>
+<div id="rotate"><img src="icons/game-192.png" width="84" height="84" alt="">
+  <strong>LAST ADVANTAGE</strong>Rotate your phone to landscape
+  <div><button data-screen>FULLSCREEN</button><button data-install>INSTALL</button></div>
+</div>
 <section id="brief">
   <small id="side">LOADING TERRAIN</small>
   <h1>LAST<br><span>ADVANTAGE</span></h1>
@@ -115,7 +148,12 @@
   <p id="orders">Preparing the battlefield…</p>
   <div id="launch"><button id="deploy" disabled>LOADING</button>
     <button id="inspect" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h20v13H2zM8 7V4h8v3M2 12h20M7 10v5m10-5v5"/></svg>ARMORY</button></div>
-  <button type="button" id="optionsOpen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>SETTINGS</button>
+  <nav id="appBar" aria-label="Game options">
+    <button data-install><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H5v18h14v-8M8 17h8M18 2v9m-4.5-4.5h9"/></svg>INSTALL</button>
+    <button id="downloadGame" aria-label="Download game ZIP" title="Download game ZIP"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>ZIP</span></button>
+    <button data-screen aria-label="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6M15 3h6v6M3 15v6h6m6 0h6v-6"/></svg></button>
+    <button type="button" id="optionsOpen" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg><span>SETTINGS</span></button>
+  </nav>
   <button type="button" id="recon" disabled><canvas id="survey" width="210" height="150"></canvas><span><small>VIEW MAP ↗</small>DUST BASIN</span></button>
 </section>
 <section id="showcase" hidden aria-label="Equipment inspection">
@@ -127,6 +165,13 @@
     <button data-preview="jet">JET</button>
   </nav><span>DRAG TO ROTATE</span></footer>
 </section>
+<dialog id="appHelp" aria-labelledby="appTitle">
+  <h2 id="appTitle"></h2><p id="appText"></p>
+  <form method="dialog"><button>GOT IT</button></form>
+</dialog>
+<script src="bundle.js"></script>
+<script src="js/archive.js"></script>
+<script src="js/app.js"></script>
 <dialog id="options" aria-labelledby="optionsTitle">
   <form method="dialog">
     <header><strong id="optionsTitle">FIELD SETTINGS</strong><button>DONE</button></header>
