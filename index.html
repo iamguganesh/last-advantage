@@ -21,14 +21,42 @@
   #brief small{display:flex;align-items:center;gap:.9em;color:#ffd080;font:700 clamp(10px,2.3vh,16px) Tektur,sans-serif;letter-spacing:.14em}
   #brief small:before,#deploy:after{content:"";display:block;width:1.65em;height:.94em;transform:skewX(-24deg);
     background:repeating-linear-gradient(90deg,currentColor 0 22%,transparent 22% 38%)}
-  #brief h1{font:900 min(11.8vh,7vw)/.89 Tektur,Arial,sans-serif;letter-spacing:-.025em;
-    transform:skew(-7deg);margin:3.8vh 0 5vh;text-shadow:0 3px 14px #0003}
-  #brief h1 span{color:#ffbe59}
+  #brief h1{font:900 min(13.4vh,7.3vw)/.89 Tektur,Arial,sans-serif;letter-spacing:-.025em;
+    transform:skew(-7deg);margin:2.4vh 0 5vh;text-shadow:0 3px 14px #0003}
+  #brief h1 span{color:#ffbd52}
   #brief p{max-width:min(41vw,510px);min-height:2.8em;margin:2vh 0 4vh;font:500 clamp(12px,2.7vh,19px)/1.4 Arial,sans-serif;color:#f0eee7}
   #roles{display:flex;gap:.5em}
   #brief button{cursor:pointer;font:700 clamp(11px,2.5vh,16px) Tektur,Arial,sans-serif;letter-spacing:.08em;color:#fff}
-  #roles button{border:1px solid #ffffff47;padding:0 1.1em;height:clamp(40px,8vh,58px);background:#161c1f80}
+  #roles button{border:1px solid #ffffff47;padding:0 1.1em;height:clamp(44px,10vh,74px);background:#101616a8;display:flex;align-items:center;gap:.9em;text-align:left;min-width:min(18vw,225px)}
   #roles button[aria-pressed=true]{border-color:#ffc361;background:#e5ab4324;box-shadow:inset 0 -3px #f8ba56;color:#ffcf7a}
+  #roles svg,#optionsOpen svg,#inspect svg{width:1.6em;height:1.6em;fill:none;stroke:currentColor;stroke-width:1.6}
+  #roles span em{display:block;font:500 .88em Arial,sans-serif;letter-spacing:.025em;color:#e2d8c8;margin-top:.24em}
+  #brief #inspect,#brief #optionsOpen{display:flex;align-items:center;gap:.7em}
+  #brief #inspect[hidden]{display:none}
+  #brief #optionsOpen{background:#0b1114b0;border:1px solid #f2d8ac75;min-height:42px}
+  #brief #recon{display:flex;position:absolute;bottom:6vh;right:max(5vw,env(safe-area-inset-right));align-items:center;
+    padding:0 1.3em 0 0;text-align:left;gap:1.1em;border:1px solid #ffdf9c78;background:#0e171ac9;box-shadow:0 6px 24px #0004}
+  #recon canvas{height:clamp(44px,10vh,76px);width:clamp(62px,14vh,106px);background:#483d32}
+  #recon small{font-size:.75em;margin-bottom:.35em}
+  #recon small:before{display:none}
+  #brief.viewer #recon{display:none}
+  #brief:not(.viewer):before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+    background:linear-gradient(0deg,#090c0e9e,transparent 22%)}
+  @media(prefers-reduced-motion:no-preference){
+    #brief:not(.viewer):after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;opacity:.44;
+      background:radial-gradient(ellipse at 12% 32%,#fff6c8 0,transparent 1.6px) 0 0/187px 173px,
+        radial-gradient(ellipse at 80% 65%,#ffb44e 0,transparent 2px) 0 0/293px 277px;
+      animation:drift 24s linear infinite}
+    @keyframes drift{to{background-position:187px -173px,293px -277px}}
+  }
+  @media(max-width:740px),(max-height:355px){
+    #brief #roles button{padding:0 .7em;gap:.5em}
+    #brief #recon{gap:.7em;padding-right:.7em}
+    #brief #deploy{gap:1.4em;min-width:24vw}
+    #brief #inspect svg,#recon canvas{display:none}
+    #brief #recon{padding:.65em}
+    #brief p{max-width:48vw}
+  }
   #roles button:disabled:not([aria-pressed=true]){opacity:.5}
   #brief button:disabled{cursor:default}
   #brief #deploy{display:flex;align-items:center;justify-content:space-between;gap:3em;
@@ -81,13 +109,14 @@
   <small id="side">LOADING TERRAIN</small>
   <h1>LAST<br><span>ADVANTAGE</span></h1>
   <div id="roles" role="group" aria-label="Starting team">
-    <button data-team="A" disabled>TEAM A · 20</button>
-    <button data-team="B" disabled>TEAM B · 5</button>
+    <button data-team="A" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20v-3q0-4 5-4m10 0q5 0 5 4v3M6 21v-3q0-5 6-5t6 5v3Z"/><circle cx="12" cy="7" r="3.6"/><path d="M5 5a3 3 0 0 0 0 6M19 5a3 3 0 0 1 0 6"/></svg><span>TEAM A<em>20 survivors</em></span></button>
+    <button data-team="B" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4l9 5 9-5v5l-9 5-9-5ZM3 13l9 5 9-5v4l-9 5-9-5Z"/></svg><span>TEAM B<em>5 operators</em></span></button>
   </div>
   <p id="orders">Preparing the battlefield…</p>
   <div id="launch"><button id="deploy" disabled>LOADING</button>
-    <button id="inspect" disabled>ARMORY</button></div>
-  <button type="button" id="optionsOpen">SETTINGS</button>
+    <button id="inspect" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h20v13H2zM8 7V4h8v3M2 12h20M7 10v5m10-5v5"/></svg>ARMORY</button></div>
+  <button type="button" id="optionsOpen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>SETTINGS</button>
+  <button type="button" id="recon" disabled><canvas id="survey" width="210" height="150"></canvas><span><small>VIEW MAP ↗</small>DUST BASIN</span></button>
 </section>
 <section id="showcase" hidden aria-label="Equipment inspection">
   <header>ARMORY<strong id="modelName">ROOK</strong></header>
@@ -138,6 +167,7 @@
 <script src="js/settlements.js"></script>
 <script src="js/rocks.js"></script>
 <script src="js/props.js"></script>
+<script src="js/chunks.js"></script>
 <script src="js/grass.js"></script>
 <script src="js/player.js"></script>
 <script src="js/fparms.js"></script>

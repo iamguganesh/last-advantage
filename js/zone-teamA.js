@@ -62,6 +62,7 @@ Game.zoneTeamA = (function () {
       const pos = [], nor = [], col = [], idx = [], uv=[];
       const toW = (p) => [X + p[0] * cs + p[2] * sn, Y + p[1], Z - p[0] * sn + p[2] * cs];
       const gp = (lx, lz) => { const w = toW([lx, 0, lz]); return [lx, gy(w[0], w[2]) - Y, lz]; };   // point on the ground
+      let panelRand=rand;
       const q = (a, b, c, d, color, ref) => {                                  // one flat panel; its normal always points away from ref
         const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
         let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
@@ -69,7 +70,7 @@ Game.zoneTeamA = (function () {
         const r = ref || [0, 1, 0];
         const mx = (a[0] + b[0] + c[0] + d[0]) / 4 - r[0], my = (a[1] + b[1] + c[1] + d[1]) / 4 - r[1], mz = (a[2] + b[2] + c[2] + d[2]) / 4 - r[2];
         if (nx * mx + ny * my + nz * mz < 0) { nx = -nx; ny = -ny; nz = -nz; }
-        const k = 0.94 + rand() * 0.10, b0 = pos.length / 3;
+        const k = 0.94 + panelRand() * 0.10, b0 = pos.length / 3;
         for (const p of [a, b, c, d]) {
           uv.push(Math.abs(nx)>.6?p[2]:p[0],Math.abs(ny)>.6?p[2]:p[1]);
           const w = toW(p); pos.push(w[0], w[1], w[2]);
@@ -109,6 +110,28 @@ Game.zoneTeamA = (function () {
       }
       for (const s of [-1, 1]) { const g = gp(0, s * (hl + 2.2)); beam([0, rh, s * (hl + 0.45)], [g[0], g[1] + 0.2, g[2]], 0.025, rope); stake(g); }   // ridge ropes
 
+      // Rolled window covers, webbing and two water cans share the tent batch.
+      // Keep the layout RNG independent of these purely decorative panels.
+      panelRand=Game.utils.rng(546);
+      for(const side of [-1,1]){
+        const x=side*(hw+.018);
+        for(const z of [-hl*.34,hl*.34]){
+          q([x,.64,z-.51],[x,1.11,z-.51],[x,1.11,z+.51],[x,.64,z+.51],dark);
+          beam([x,1.14,z-.57],[x,1.14,z+.57],.105,dust);
+          for(const t of [-.38,0,.38])beam([x,.63,z+t],[x,1.2,z+t],.039,wood);
+        }
+        for(const z of [-hl*.61,0,hl*.61])
+          beam([x,wh,z],[0,rh+.018,z],.044,wood);
+        const can=side<0?[.26,.38,.36]:[.69,.55,.31];
+        for(const z of [.42,.92]){
+          const a=x+side*.21, y=gp(a,z)[1];
+          beam([a,y,z],[a,y+.53,z],.36,can);
+          beam([a,y+.51,z],[a,y+.55,z],.38,wood);
+          beam([a,y+.62,z-.1],[a,y+.62,z+.1],.045,can);
+          for(const t of [-.1,.1])beam([a,y+.55,z+t],[a,y+.62,z+t],.04,can);
+          for(const t of [-.14,.14])beam([a+side*.19,y+.07,z+t],[a+side*.19,y+.46,z-t],.025,dust);
+        }
+      }
       const vd = new BABYLON.VertexData(); vd.positions = pos; vd.normals = nor; vd.uvs=uv; vd.colors = col; vd.indices = idx;
       const m = new BABYLON.Mesh("armyTent", scene); vd.applyToMesh(m);
       m.material = armyMat; m.isPickable = false; m.metadata = { castShadow: true }; m.freezeWorldMatrix();

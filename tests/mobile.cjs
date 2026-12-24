@@ -26,6 +26,10 @@ const { chromium } = require("playwright"),
     });
     await page.goto("http://localhost:8090", { timeout: 120000 });
     await page.evaluate(()=>Game.engine.stopRenderLoop());
+    await page.evaluate(()=>{for(let i=0;i<17;i++)Game.minimap.update();});
+    await page.locator("#recon").tap({timeout:60000});
+    await page.getByRole("button",{name:"CLOSE",exact:true}).tap();
+    assert.ok(await page.evaluate(()=>!Game.player.active));
     await page.locator("#optionsOpen").tap({ timeout:60000 });
     let previous=0;
     for(const mode of ["low","balanced","high","ultra","cinematic"]){
@@ -90,8 +94,11 @@ const { chromium } = require("playwright"),
       const a = Game.world.teamASpawn;
       cam.position.set(a.x, a.y + 4, a.z);
       cam.rotation.set(0.05, 0.79, 0);
+      for(let i=0;i<32;i++){Game.chunks.update();Game.grass.update();}
       Game.scene.render();
       return {
+        chunks: Game.chunks.count,
+        foliage: Game.grass.count,
         touch: Game.ui.touch,
         tier: Game.device.tier,
         active: Game.player.active,
@@ -102,6 +109,24 @@ const { chromium } = require("playwright"),
       };
     });
     console.log(metrics);
+    assert.ok(metrics.chunks>0 && metrics.chunks<=9 && metrics.foliage>0 && metrics.foliage<=16);
+    const recycled=await page.evaluate(()=>{
+      const {scene,world,chunks,grass}=Game,cam=scene.activeCamera;
+      const original=cam.position.clone(), first=scene.getMeshByName("desertGrass");
+      const sample=chunks.sample(original.x,original.z);
+      const move=p=>{
+        cam.position.copyFromFloats(p.x,p.y+2,p.z);
+        for(let i=0;i<30;i++){chunks.update();grass.update();}
+        const far=scene.meshes.filter(m=>m.name==="sandBand")
+          .reduce((sum,m)=>sum+m.getTotalIndices(),0);
+        const cell=6*(Game.config.map.resolution/10)**2;
+        return far/cell+chunks.count===100;
+      };
+      return Number.isFinite(sample) && move(world.teamBBase) &&
+        first.isDisposed() && chunks.sample(original.x,original.z)===null &&
+        move(original) && chunks.sample(original.x,original.z)===sample;
+    });
+    assert.ok(recycled,"Unload distant cells, retain coarse tiles and rebuild at the same height");
     assert.ok(metrics.active && metrics.touch && metrics.tier === "low");
     assert.ok(metrics.meshes < 500 && metrics.indices < 3000000 && metrics.buttons === 1);
     await page.evaluate(() => {

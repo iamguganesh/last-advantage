@@ -70,6 +70,7 @@ Game.grass = (function () {
     if (Game.rocks && Game.rocks.clusters) for (const c of Game.rocks.clusters) clump(c.x + (rand() - 0.5) * c.r, c.z + (rand() - 0.5) * c.r, Math.round(6 * density), c.r + 1.5);
 
     const m = tuft(scene);
+    material=m.material;
     // Dry grass and stones around the camps, clustered off the runway.
     // The two extra batches are cosmetic and never participate in hit tests.
     const debrisRand=U.rng(C.seed+873);
@@ -111,5 +112,97 @@ Game.grass = (function () {
     m.thinInstanceSetBuffer("matrix", buf, 16, true); m.thinInstanceRefreshBoundingInfo(true);
     console.log("[Last Advantage] grass: " + mats.length + " tufts in " + Math.round(performance.now() - t0) + " ms");
   }
-  return { init };
+  // Nearby detail is deterministic per cell. One opaque vertex buffer per
+  // cell keeps draw calls independent of how many stems are in a patch.
+  const live=new Map(), width=50;
+  let material,detail;
+  function patch(ix,iz){
+    const scene=Game.scene, W=Game.world,rand=U.rng(C.seed+8041+ix*101+iz*1709);
+    const pos=[],col=[],idx=[],nor=[];
+    const originX=ix*width,originZ=iz*width;
+    const obstacles=Game.buildings.list.map(b=>b.spec).filter(b=>
+      Math.abs(b.x-originX-25)<55 && Math.abs(b.z-originZ-25)<55);
+    function free(x,z){
+      return Math.max(Math.abs(x),Math.abs(z))<HALF-65 &&
+        !(Math.abs(z-W.teamBBase.z)<12 && Math.abs(x-W.teamBBase.x)<151) &&
+        Game.roads.weight(x,z)<.32 &&
+        !obstacles.some(b=>Math.hypot(b.x-x,b.z-z)<Math.hypot(b.w,b.d)*.5);
+    }
+    function plant(x,z,scale,agave){
+      if(!free(x,z))return;
+      const y=Game.chunks.sample(x,z);
+      if(y===null)return;
+      const angle=rand()*6.28, blades=agave?19:11;
+      const tint=agave?[.49,.51,.31]:rand()<.25?[.68,.64,.32]:[.9,.72,.37];
+      for(let b=0;b<blades;b++){
+        const a=angle+b*2.4,dx=Math.cos(a),dz=Math.sin(a),v=.72+rand()*.42;
+        const h=scale*(.24+.38*rand()),r=scale*(.06+.34*b/blades);
+        const w=scale*(agave?.087:.013+rand()*.014),k=pos.length/3;
+        function point(d,e,f,value){
+          pos.push(x+dx*d-dz*e,y+f,z+dz*d+dx*e);
+          nor.push(dx*.38,.92,dz*.38);
+          col.push(tint[0]*value*v,tint[1]*value*v,tint[2]*value*v,1);
+        }
+        point(.12*r,-w,-.04,.24);point(.12*r,w,-.04,.24);
+        point(.46*r,-w*.75,h*.58,.82);point(.46*r,w*.75,h*.58,.68);
+        point(r,0,h*(1-.37*b/blades),1.14);
+        idx.push(k,k+1,k+2,k+2,k+1,k+3,k+2,k+3,k+4);
+      }
+    }
+    function cluster(x,z,succulent){
+      if(!free(x,z)||W.slopeAt(x,z)>.52)return;
+      const s=.71+rand()*.68;
+      plant(x,z,s,succulent);
+      for(let i=0;i<4;i++){
+        const a=rand()*6.28,r=.22+rand()**2*1.36;
+        plant(x+Math.sin(a)*r,z+Math.cos(a)*r,s*(.33+rand()*.54),false);
+      }
+    }
+    const count=24+Math.round(42*detail);
+    for(let i=0;i<count;i++){
+      const x=originX+rand()*width,z=originZ+rand()*width;
+      cluster(x,z,rand()<.125);
+    }
+    // Seed small islands of vegetation between the bike, tent and ruins.
+    for(const [dx,dz] of [[4,9],[8,6],[11,5],[9,12],[7,14],[14,10],[13,16],[18,12],[6,17]]){
+      const x=W.teamASpawn.x+dx,z=W.teamASpawn.z+dz;
+      if(Math.floor(x/width)===ix&&Math.floor(z/width)===iz)cluster(x,z,dx===4||dx===11);
+    }
+    if(!pos.length)return null;
+    const data=new BABYLON.VertexData(),mesh=new BABYLON.Mesh("desertGrass",scene);
+    Object.assign(data,{positions:pos,normals:nor,indices:idx,colors:col});
+    data.applyToMesh(mesh);
+    mesh.material=material;mesh.isPickable=false;mesh.freezeWorldMatrix();
+    return mesh;
+  }
+  function update(){
+    if(!Game.player.active)return;
+    const p=Game.scene.activeCamera.position;
+    const level=Game.settings.profile()?.detail??({low:.32,medium:.6,high:1})[Game.device.tier];
+    const radius=level===0?0:40+50*level;
+    const distance=(i,j)=>Math.hypot(Math.max(0,Math.abs((i+.5)*width-p.x)-25),
+      Math.max(0,Math.abs((j+.5)*width-p.z)-25));
+    const high=p.y-Game.world.heightAt(p.x,p.z)>85;
+    for(const [key,t] of live){
+      if(high||level!==detail||distance(t.i,t.j)>radius+15){
+        t.mesh?.dispose();live.delete(key);
+      }
+    }
+    detail=level;
+    if(high||!radius)return;
+    let next=null,best=Infinity;
+    for(let i=Math.floor((p.x-radius)/width);i<=Math.floor((p.x+radius)/width);i++)
+      for(let j=Math.floor((p.z-radius)/width);j<=Math.floor((p.z+radius)/width);j++){
+        const key=i+":"+j,d=distance(i,j);
+        if(d>=radius||live.has(key)||d>=best||Math.max(Math.abs(i+.5),Math.abs(j+.5))>15)continue;
+        // Wait for all four corner heights before committing a cell.
+        if([1,49].some(x=>[1,49].some(z=>Game.chunks.sample(i*width+x,j*width+z)===null)))continue;
+        best=d;next={i,j,key};
+      }
+    if(next){
+      next.mesh=patch(next.i,next.j);
+      live.set(next.key,next);
+    }
+  }
+  return {init,update,get count(){return live.size;}};
 })();

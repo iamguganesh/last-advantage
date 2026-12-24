@@ -45,9 +45,9 @@ Game.fparms = (function () {
       curls: [[1.00, 1.25, 0.85], [1.05, 1.30, 0.90], [1.10, 1.30, 0.90], [1.05, 1.25, 0.85]], thumb: 0.5 }     // left: supports the handguard
   ];
   const FREE_HANDS = [                                // UNARMED low ready guard: relaxed fists held low in the bottom corners
-    { side: 1,  palm: [0.24, -0.15, 0.42],  dir: [-0.20, 0.55, 0.81], roll: -1.20,
+    { side: 1,  palm: [0.275, -0.222, 0.42],  dir: [-0.20, 0.55, 0.81], roll: -1.20,
       curls: [[0.55, 0.85, 0.60], [0.65, 0.95, 0.65], [0.75, 1.00, 0.70], [0.80, 1.05, 0.70]], thumb: 0.55 },
-    { side: -1, palm: [-0.24, -0.15, 0.42], dir: [0.20, 0.55, 0.81],  roll: 1.20,
+    { side: -1, palm: [-0.275, -0.222, 0.42], dir: [0.20, 0.55, 0.81],  roll: 1.20,
       curls: [[0.55, 0.85, 0.60], [0.65, 0.95, 0.65], [0.75, 1.00, 0.70], [0.80, 1.05, 0.70]], thumb: 0.55 }
   ];
 

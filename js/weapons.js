@@ -162,7 +162,7 @@ Game.weapons = (function () {
     f.mesh.position.copyFrom(p); f.mesh.scaling.setAll(0.05); f.mesh.visibility = 1; f.mesh.setEnabled(true); f.t = 0;
   }
 
-  const shootable = (m) => m.isPickable && m.isEnabled() && m.isVisible && m.visibility > 0 && !(m.metadata && m.metadata.noShoot) &&
+  const shootable = (m) => m.isPickable && m.isEnabled() && m.isVisible && (m.visibility > 0 || m.name === "terrain") && !(m.metadata && m.metadata.noShoot) &&
                            !/sky|grass|muzzle|impactFx/i.test(m.name);
 
   function fire() {

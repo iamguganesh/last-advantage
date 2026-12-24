@@ -12,6 +12,7 @@ Game.minimap = (function () {
   const HALF = Game.config.map.half, SIZE = Game.config.map.size, N = 512, MPP = SIZE / N;
   const VIEW_R = 120, SHOW_BASE_B = true, ROWS = 32, MS = 176;
   const U = Game.utils;
+  let preview=false, legend, mapSize;
   let base = null, H = null, row = 0, ready = false;
   let wrap = null, mini = null, mctx = null, label = null, overlay = null, full = null, fctx = null, fullOpen = false, lastLabel = "";
   const px = (x) => (x + HALF) / MPP, py = (z) => (HALF - z) / MPP;     // world metres -> map picture pixels (north is up)
@@ -35,11 +36,22 @@ Game.minimap = (function () {
                             "font:13px sans-serif;color:#fff";
     full = document.createElement("canvas"); fctx = full.getContext("2d");
     full.style.cssText = "border:2px solid rgba(255,255,255,.8);box-shadow:0 0 20px #000";
-    const tip = document.createElement("div"); tip.style.cssText = "margin-top:8px;text-shadow:0 1px 2px #000"; tip.textContent = "M or tap = close";
-    overlay.appendChild(full); overlay.appendChild(tip); document.body.appendChild(overlay);
-    overlay.addEventListener("pointerdown", () => closeFull());
+    overlay.style.cssText+=";background:#090f13eb;flex-direction:row;gap:4vw;z-index:60";
+    full.style.cssText="border:1px solid #d8b784;box-shadow:0 12px 40px #0009";
+    legend=document.createElement("aside");
+    legend.style.cssText="font:600 clamp(11px,2.5vh,16px)/1.7 Tektur,sans-serif;width:min(29vw,270px)";
+    const tip=document.createElement("button");
+    tip.textContent="CLOSE";
+    tip.style.cssText="margin-top:2vh;padding:12px 18px;border:1px solid #ffd08988;background:#33291f;color:#ffd089;font:inherit;cursor:pointer";
+    legend.innerHTML='<span style="color:#eab764;letter-spacing:.14em">TACTICAL MAP</span><h2 style="margin:0 0 3vh">DUST BASIN</h2><div style="color:#86dfff">A　Survivor camp</div><div style="color:#ff9284">B　Airfield</div><div style="color:#ffda69">R　Supply depot</div><div id="rideKey" style="color:#a5e4a0">D　Nearest bike</div><div style="margin-top:3vh;color:#cabda7">1 square = 150 m</div>';
+    legend.appendChild(tip);
+    document.getElementById("recon").onclick=()=>openFull(true);
+    overlay.addEventListener("click",closeFull);
+    overlay.appendChild(full); overlay.appendChild(legend); document.body.appendChild(overlay);
+
 
     window.addEventListener("keydown", (e) => {
+      if(fullOpen && (e.code==="Escape"||e.code==="KeyM")&&!e.repeat){closeFull();return;}
       if (e.code === "KeyM" && !e.repeat && Game.player && Game.player.active) toggleFull();
     });
   }
@@ -49,16 +61,23 @@ Game.minimap = (function () {
     const end = Math.min(N, row + ROWS);
     for (; row < end; row++)
       for (let i = 0; i < N; i++) H[row * N + i] = Game.world.heightAt(-HALF + (i + 0.5) * MPP, HALF - (row + 0.5) * MPP);
-    if (row >= N) { paint(); ready = true; }
+    if (row >= N) {
+      paint(); ready=true;
+      const overview=document.getElementById("survey").getContext("2d");
+      overview.drawImage(base,56,113,400,286,0,0,210,150);
+      document.getElementById("recon").disabled=false;
+    }
   }
 
   function paint() {
     const ctx = base.getContext("2d"), img = ctx.createImageData(N, N), W = Game.world, S = SIZE / 2000, K = Math.min(1, S), B = W.teamBBase;
     const SAND = [0.88, 0.76, 0.58], ROCK = [0.62, 0.40, 0.28], HIGH = [0.68, 0.46, 0.32], RIVER = [0.66, 0.55, 0.42], SALT = [0.93, 0.91, 0.85], WALL = [0.35, 0.26, 0.20];
+    const random=U.rng(455);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const h = H[y * N + x];
       const hl = H[y * N + Math.max(0, x - 1)], hr = H[y * N + Math.min(N - 1, x + 1)], hu = H[Math.max(0, y - 1) * N + x], hd = H[Math.min(N - 1, y + 1) * N + x];
-      const shade = Math.max(0.6, Math.min(1.35, 1 - ((hl - hr) + (hu - hd)) * 0.07));          // light from the north-west
+      const contour=Math.floor(h/12)!==Math.floor(hr/12)||Math.floor(h/12)!==Math.floor(hd/12);
+      const shade = Math.max(.48,Math.min(1.3,.94+random()*.08-((hl-hr)+(hu-hd))*.104))*(contour?.78:1);          // light from the north-west
       const wx = -HALF + (x + 0.5) * MPP, wz = HALF - (y + 0.5) * MPP, slope = Math.hypot(hr - hl, hd - hu) / (2 * MPP);
       let c = U.mixColor(SAND, HIGH, U.smoothstep(10, 90, h) * 0.7);
       const rock = U.smoothstep(0.12, 0.4, slope);
@@ -70,13 +89,18 @@ Game.minimap = (function () {
       img.data[o] = Math.min(255, c[0] * shade * 255); img.data[o + 1] = Math.min(255, c[1] * shade * 255); img.data[o + 2] = Math.min(255, c[2] * shade * 255); img.data[o + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
+    const stripX=px(B.x-150),stripY=py(B.z);
+    ctx.fillStyle="#484847";ctx.fillRect(stripX,stripY-4,300/MPP,8);
+    ctx.fillStyle="#eee2be";
+    for(let i=3;i<300/MPP;i+=6)ctx.fillRect(stripX+i,stripY,3,1);
 
     if (Game.roads && Game.roads.ready()) {                                                     // roads
       ctx.lineJoin = "round"; ctx.lineCap = "round";
       for (const path of Game.roads.paths) {
         ctx.beginPath();
         path.pts.forEach((p, i) => { if (i === 0) ctx.moveTo(px(p.x), py(p.z)); else ctx.lineTo(px(p.x), py(p.z)); });
-        ctx.strokeStyle = path.kind === "road" ? "#4a4a4e" : "#7a5f45"; ctx.lineWidth = path.kind === "road" ? 2.2 : 1.5; ctx.stroke();
+        ctx.strokeStyle="#4a3e31";ctx.lineWidth=path.kind==="road"?3:1.35;ctx.stroke();
+        if(path.kind==="road"){ctx.strokeStyle="#fbe8b7";ctx.lineWidth=1.35;ctx.stroke();}
       }
     }
     if (Game.buildings) for (const b of Game.buildings.list) {                                  // buildings (red roofs, grey ruins)
@@ -94,7 +118,7 @@ Game.minimap = (function () {
   function pins() {
     const W = Game.world, out = [{ x: W.teamASpawn.x, z: W.teamASpawn.z, color: "#3df", letter: "A" }];
     const cam=Game.scene.activeCamera;
-    if(cam && !Game.aircraft.flying && !Game.bike.riding){
+    if(!preview && cam && !Game.aircraft.flying && !Game.bike.riding){
       const n=Game.bike.nearest(cam.position.x,cam.position.z);
       if(n.bike)out.push({x:n.bike.s.x,z:n.bike.s.z,color:"#7ffa93",letter:"D"});
     }
@@ -134,7 +158,7 @@ Game.minimap = (function () {
 
   // ---------- the full map ----------
   function drawFull(cam) {
-    const S = full.width, f = fctx, cell = S / 10, W = Game.world;
+    const S = mapSize, f = fctx, cell = S / 10, W = Game.world;
     f.clearRect(0, 0, S, S); f.drawImage(base, 0, 0, S, S);
     f.strokeStyle = "rgba(0,0,0,.28)"; f.lineWidth = 1;
     for (let i = 1; i < 10; i++) { f.beginPath(); f.moveTo(i * cell, 0); f.lineTo(i * cell, S); f.moveTo(0, i * cell); f.lineTo(S, i * cell); f.stroke(); }
@@ -146,31 +170,49 @@ Game.minimap = (function () {
     }
     const hideSites = new Set(W.sites.map((s) => s.name)), r = Game.resources && Game.resources.site;
     f.font = "bold 10px sans-serif"; f.lineWidth = 3;
+    const labels=[];
     for (const p of Game.places.list()) {
       if (hideSites.has(p.name) && !(r && r.name === p.name)) continue;
       if (p.name === "Team B base" && !SHOW_BASE_B) continue;
       const x = (p.x + HALF) / SIZE * S, y = (HALF - p.z) / SIZE * S;
-      f.strokeText(p.name, x, y + 11); f.fillText(p.name, x, y + 11);
+      const w=f.measureText(p.name).width/2+3;
+      const cx=Math.max(w+12,Math.min(S-w-3,x));
+      if(labels.some(r=>Math.abs(r.x-cx)<r.w+w&&Math.abs(r.y-y)<13))continue;
+      labels.push({x:cx,y,w});
+      f.strokeText(p.name,cx,y+12); f.fillText(p.name,cx,y+12);
     }
     for (const p of pins()) {
       const x = (p.x + HALF) / SIZE * S, y = (HALF - p.z) / SIZE * S;
       dot(f, x, y, 8, p.color);
       f.fillStyle = "#000"; f.font = "bold 10px sans-serif"; f.fillText(p.letter, x, y + 0.5); f.fillStyle = "rgba(255,255,255,.9)";
     }
+    if(!preview){
     const x = (cam.position.x + HALF) / SIZE * S, y = (HALF - cam.position.z) / SIZE * S;       // you
     f.save(); f.translate(x, y); f.rotate(cam.rotation.y);
     f.beginPath(); f.moveTo(0, -10); f.lineTo(7, 8); f.lineTo(0, 4); f.lineTo(-7, 8); f.closePath();
     f.fillStyle = "#fff"; f.fill(); f.lineWidth = 2; f.strokeStyle = "#000"; f.stroke(); f.restore();
+    }
     f.font = "bold 14px sans-serif"; f.fillStyle = "#f55"; f.strokeStyle = "#000"; f.lineWidth = 3; f.strokeText("N", S - 14, 16); f.fillText("N", S - 14, 16);
   }
 
-  function openFull() {
-    if (!ready) return;
-    const size = Math.max(240, Math.floor(Math.min(window.innerWidth, window.innerHeight) * 0.86));
-    full.width = full.height = size; full.style.width = full.style.height = size + "px";
-    overlay.style.display = "flex"; fullOpen = true;
+  function openFull(beforeMatch=false) {
+    if(!ready)return;
+    preview=beforeMatch;
+    document.getElementById("rideKey").hidden=preview;
+    mapSize=Math.floor(Math.min(innerWidth*.61,innerHeight*.89));
+    const scale=Math.min(2,devicePixelRatio||1);
+    full.width=full.height=Math.round(mapSize*scale);
+    full.style.width=full.style.height=mapSize+"px";
+    fctx.setTransform(scale,0,0,scale,0,0);
+    overlay.style.display="flex"; fullOpen=true;
+    drawFull(Game.scene.activeCamera);
+    legend.querySelector("button").focus({preventScroll:true});
   }
-  function closeFull() { overlay.style.display = "none"; fullOpen = false; }
+  function closeFull() {
+    overlay.style.display="none";fullOpen=false;
+    if(preview)document.getElementById("recon").focus();
+    preview=false;
+  }
   function toggleFull() { fullOpen ? closeFull() : openFull(); }
 
   function update() {
@@ -178,7 +220,7 @@ Game.minimap = (function () {
     if (!ready) generate();
     const P = Game.player, act = !!(P && P.active);
     wrap.style.display = act && ready && (!Game.ui.touch || innerWidth>535) ? "block" : "none";
-    if (!act) { if (fullOpen) closeFull(); return; }
+    if (!act) { if (fullOpen && !preview) closeFull(); return; }
     if (!ready) return;
     const cam = Game.scene.activeCamera;
     drawMini(cam);

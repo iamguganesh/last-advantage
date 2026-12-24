@@ -129,7 +129,7 @@ Game.world = (function () {
     const V = BABYLON.VertexBuffer;
 
     // Cool skylight balances sunlit earth and warm highlights.
-    const haze = new BABYLON.Color3(.77,.78,.80);
+    const haze = new BABYLON.Color3(.82,.77,.715);
     scene.clearColor = new BABYLON.Color4(haze.r, haze.g, haze.b, 1);
     scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
     scene.fogDensity = Game.device.tier==="low" ? .00195 : Game.device.tier==="medium" ? .0016 : .0006;
@@ -154,6 +154,32 @@ Game.world = (function () {
     skyMat.emissiveTexture = tex; skyMat.diffuseColor = new BABYLON.Color3(0, 0, 0); skyMat.specularColor = new BABYLON.Color3(0, 0, 0);
     const sky = BABYLON.MeshBuilder.CreateSphere("sky", { diameter: 6000, segments: 16 }, scene);
     sky.material = skyMat; sky.infiniteDistance = true; sky.isPickable = false;
+
+    // A distant haze belt and three layered ridges hide the panorama's
+    // lower edge. Sampling noise on a circle closes the seam at due north.
+    const skyline=new BABYLON.DynamicTexture("mesa skyline",{width:2048,height:256},scene,true);
+    const ctx=skyline.getContext(), veil=ctx.createLinearGradient(0,0,0,84);
+    veil.addColorStop(0,"rgba(255,225,186,0)");
+    veil.addColorStop(1,"#efd6b7");ctx.fillStyle=veil;ctx.fillRect(0,0,2048,256);
+    for(const [k,color] of ["#bcafa3","#b39987","#a4826e"].entries()){
+      ctx.beginPath();ctx.moveTo(0,256);
+      for(let i=0;i<=2048;i++){
+        const a=i*Math.PI/1024,x=13*Math.cos(a)+30*k,z=13*Math.sin(a);
+        const ridges=U.fbm(x,z,6);
+        ctx.lineTo(i,90+13*k-68*ridges-11*U.smoothstep(.54,.6,ridges));
+      }
+      ctx.lineTo(2048,256);ctx.fillStyle=color;ctx.fill();
+    }
+    const mist=ctx.createLinearGradient(0,36,0,98);
+    mist.addColorStop(0,"rgba(220,202,179,0)");mist.addColorStop(1,"#d1c5b7");
+    ctx.fillStyle=mist;ctx.fillRect(0,36,2048,220);
+    skyline.hasAlpha=true;skyline.wrapV=BABYLON.Texture.CLAMP_ADDRESSMODE;skyline.update();
+    const belt=BABYLON.MeshBuilder.CreateCylinder("skyRidge",{diameter:4800,height:1400,
+      cap:BABYLON.Mesh.NO_CAP,tessellation:96},scene);
+    const distant=new BABYLON.StandardMaterial("sunlit haze",scene);
+    distant.disableLighting=true;distant.fogEnabled=false;distant.backFaceCulling=false;
+    distant.emissiveTexture=skyline;distant.opacityTexture=skyline;
+    belt.material=distant;belt.infiniteDistance=true;belt.isPickable=false;
 
     // --- terrain ---
     const ground = BABYLON.MeshBuilder.CreateGround("terrain",
@@ -202,8 +228,8 @@ Game.world = (function () {
     ground.setVerticesData(V.NormalKind, nor, true);
     ground.setVerticesData(V.ColorKind, col, false);
     ground.refreshBoundingInfo();
-    const mat=Game.surfaces.apply(new BABYLON.StandardMaterial("terrainMat",scene),"sandy_gravel_02",C.map.size/7,C.map.size/7,.38);
-    mat.diffuseColor.set(.86,1,1); mat.diffuseTexture.level=1.36;
+    const mat=Game.surfaces.apply(new BABYLON.StandardMaterial("terrainMat",scene),"sandy_gravel_02",C.map.size/5,C.map.size/5,.49);
+    mat.diffuseColor.set(.85,1.13,1.13); mat.diffuseTexture.level=1.41;
     // Combine close gravel with dunes on a different scale to hide the repeat.
     mat.ambientTexture=Game.surfaces.texture(scene,"aerial_sand.webp",C.map.size/63);
     mat.ambientTexture.level=1.76;

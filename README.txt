@@ -14,6 +14,11 @@ From the project folder run
 Open http://localhost:8090 and choose Deploy. Serve the folder over HTTP
 so the browser can load the textures. Babylon.js is bundled in libs/.
 
+Choose a side and open VIEW MAP on the deployment screen to scout Dust
+Basin. The map shows the two bases, active supply depot, roads, relief,
+12 m contours and the airstrip. Each grid square spans 150 m. During play,
+press M or tap MAP to check your position and the nearest available bike.
+
 Open ARMORY before deploying to rotate the Rook rifle, Kestrel helicopter
 or Shrike jet by dragging. The preview uses the game models. The title
 screen uses separate generated artwork. The rifle has a detailed first-
@@ -61,6 +66,34 @@ requested by the browser. It assists only while aiming on foot.
 Use AIM or hold the right mouse button to look through the rifle sight.
 Blue bands and tan uniforms identify Team A. Red bands and olive uniforms
 identify Team B. Shared rooms replicate aiming and seated riding poses.
+
+DESERT DETAIL AND STREAMING
+---------------------------
+The canyon camp has canvas window covers, straps and water cans. Dry
+grass and agaves grow in clusters around the camp and across open ground.
+The plants and camp accessories are scenery. No trees are required.
+
+The 1.5 km terrain uses 100 tiles of 150 m each. Distant tiles share ten
+row meshes. Nearby tiles load at twice the grid resolution along each
+axis, one tile per frame. Border vertices follow the distant grid.
+A 42 m margin keeps tiles from reloading repeatedly at the boundary.
+The extra plants load in separate 50 m cells and disappear above 85 m
+of ground clearance. Low mode skips this extra layer. Auto adjusts its
+radius and density to the device. The base grass layer remains available.
+
+This streams local geometry from the map seed. Ground hit tests, distant
+terrain, buildings, vehicles and the match simulation remain resident.
+Textures are still loaded as shared files. Fine visual terrain can differ
+slightly from the original hit-test grid on slopes.
+
+Rendering references
+* Epic Games, Bringing Nanite to Fortnite Battle Royale in Chapter 4
+  https://www.unrealengine.com/en-US/tech-blog/bringing-nanite-to-fortnite-battle-royale-in-chapter-4
+  The grass uses solid triangles to limit transparent overdraw.
+* Epic Games, World Partition
+  https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition-in-unreal-engine
+  Player proximity controls loading and unloading. Both systems here use
+  Babylon.js and the game's own geometry.
 
 PLAYABLE
 --------
@@ -171,6 +204,7 @@ Playwright. Set CHROME if the executable is outside /usr/bin/chromium.
     node tests/flight.cjs
     node tests/structure.cjs
     node tests/quality.cjs
+    node tests/chunks.cjs
 
 With python -m http.server 8090 running in another terminal
 
