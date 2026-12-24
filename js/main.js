@@ -13,7 +13,7 @@
   console.log("[Last Advantage] map built in " + Math.round(performance.now() - t0) + " ms");
 
   const modules = ["viewer", "zoneTeamA", "settlements", "rocks", "props", "player", "fparms", "bike", "teams", "weapons", "objects", "resources",
-  "aircraft", "destruction", "bots", "effects", "audio", "ui", "loader", "scatter", "grass", "shadows", "network", "minimap"];
+  "aircraft", "destruction", "bots", "effects", "audio", "ui", "loader", "scatter", "grass", "shadows", "armory", "network", "minimap"];
   for (const name of modules) if (Game[name] && Game[name].init) Game[name].init(scene);
 
   // Allow slow frames to lower resolution quickly, recover only after sustained headroom.
@@ -65,6 +65,8 @@
     const dt = engine.getDeltaTime() / 1000;
     adapt(dt);
     for (const name of modules) if (Game[name] && Game[name].update) Game[name].update(dt);
+    if(Game.armory?.render())return;
+    if(!firstFrame && !Game.player?.active && !document.getElementById("brief")?.classList.contains("viewer"))return;
     scene.render();
     if (firstFrame) { firstFrame = false; console.log("[Last Advantage] first frame drawn, total " + Math.round(performance.now()) + " ms since page opened"); }
   });

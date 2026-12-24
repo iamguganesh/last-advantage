@@ -75,6 +75,8 @@ const assert = require("node:assert/strict");
       Game.teams.role = "B";
       for (const type of ["helicopter", "jet"]) {
         air.reset(type);
+        const gear = Game.scene.getTransformNodeByName("landing gear");
+        if(type==="jet") expectations.push(gear.isEnabled(), gear.getChildMeshes().length>0);
         cam.position.copyFrom(air.position);
         expectations.push(air.interact(cam), air.flying, air.missiles === (type === "jet" ? 2 : 3));
         const press = (code) => window.dispatchEvent(new KeyboardEvent("keydown", { code }));
@@ -82,6 +84,11 @@ const assert = require("node:assert/strict");
         press("KeyW");
         for (let i = 0; i < (type === "jet" ? 76 : 44); i++) Game.player.update(0.05);
         expectations.push(air.speed > 0, air.position.y > Game.world.teamBBase.y + 4);
+        if(type==="helicopter") expectations.push(Game.scene.getTransformNodeByName("rotor").rotation.y>0,Game.scene.getTransformNodeByName("tail hub").rotation.x>0);
+        else {
+          for(let i=0;i<24;i++) Game.player.update(.05);
+          expectations.push(!gear.isEnabled());
+        }
         const count = air.missiles;
         press("KeyR");
         air.update(0.05);

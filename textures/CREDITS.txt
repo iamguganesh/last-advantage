@@ -23,3 +23,6 @@ https://polyhaven.com/a/rock_face_03
 
 Greg Zaal and Rico Cilliers
 https://polyhaven.com/a/denim_fabric_06
+
+deploy.webp — Original AI-generated deployment artwork for Last Advantage.
+tektur.ttf — Subset of Tektur. See Tektur-OFL.txt for copyright and license.

@@ -14,6 +14,12 @@ From the project folder run
 Open http://localhost:8090 and choose Deploy. Serve the folder over HTTP
 so the browser can load the textures. Babylon.js is bundled in libs/.
 
+Open ARMORY before deploying to rotate the Rook rifle, Kestrel helicopter
+or Shrike jet by dragging. The preview uses the game models. The title
+screen uses separate generated artwork. The rifle has a detailed first-
+person mesh and a lighter one for other soldiers and ground pickups.
+Rebuild models/rook.glb from the project root with python tools/carbine.py.
+
 WASD moves, Shift sprints, Space jumps, and C toggles crouch. Click to
 capture the mouse. Left mouse fires or strikes at close range when out
 of ammunition. Right mouse aims. F draws or holsters a rifle. E picks
@@ -58,7 +64,9 @@ identify Team B. Shared rooms replicate aiming and seated riding poses.
 
 PLAYABLE
 --------
-* Solo rounds assign the player a random team. Eliminate the opposing team to win.
+* Solo play preselects a random team. Tap Team A or Team B before your
+  first deployment to change sides. Private rooms assign team slots.
+  Eliminate the opposing team to win.
   After elimination you stay down until the next round.
 * Team A starts unarmed. Five shared camp rifles hold 30 rounds each.
   Bots and the player compete for the same pickups.
@@ -82,6 +90,9 @@ AIRCRAFT AND HEAVY WEAPONS
 A round randomly selects a helicopter or a jet. On Team B, go to the
 middle of the runway and press E or USE within 12 m. Only one aircraft
 spawns. A destroyed aircraft stays out until the next round.
+The helicopter has moving main and tail rotors. Jet landing gear retracts
+after takeoff and extends automatically near the ground. Cargo trucks and
+fuel tankers are stationary scenery.
 
 * W/S control thrust and A/D turn. Use Space to climb and Ctrl to descend.
   On phones use the stick and tap CLIMB or DOWN. Tap the same button

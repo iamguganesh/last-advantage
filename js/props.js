@@ -27,6 +27,11 @@ Game.props = (function () {
     for (const w of list) {
       if (rand() < 0.06) continue;                                          // a missing wheel
       const flat = rand() < 0.2;
+      if(dia>=1.09){
+        const h=flat?y*.88:y;
+        T.Cy(CHROME,dia*.54,wid+.03,w[0],h,w[1],{rz:R2});
+        T.Cy(DARK,dia*.29,wid+.08,w[0],h,w[1],{rz:R2});
+      }
       T.Cy(TIRE, flat ? dia * 0.86 : dia, wid, w[0], flat ? y * 0.88 : y, w[1], { rz: R2 });
     }
   }
@@ -37,6 +42,14 @@ Game.props = (function () {
     for (const s of [-1, 1]) if (rand() > 0.2) B(GLASS, 0.06, 0.7, 1.1, s * 1.21, 2.5, z0);
     B(DARK, 1.5, 0.7, 0.08, 0, 1.7, z0 + 2.47); B(CHROME, 2.5, 0.3, 0.35, 0, 0.85, z0 + 2.5);
     for (const s of [-1, 1]) { B(LIGHT, 0.4, 0.28, 0.1, s * 0.8, 1.55, z0 + 2.47); B(paint, 0.4, 0.15, 1.4, s * 1.2, 1.2, z0 + 1.7); }
+    B(paint,.075,.9,.09,0,2.75,z0+.96,{rx:-.25});
+    for(let i=-2;i<=2;i++) B(CHROME,1.38,.036,.035,0,1.7+i*.12,z0+2.52);
+    for(const s of [-1,1]){
+      B(DARK,.37,.05,.06,s*1.31,2.7,z0+.68);
+      B(DARK,.12,.35,.19,s*1.48,2.6,z0+.68);
+      B(CHROME,.28,.1,1.56,s*1.24,1.07,z0);
+      B(LIGHT,.14,.09,.15,s*.85,3.13,z0+.81);
+    }
     Cy(CHROME, 0.16, 1.8, 1.15, 2.9, z0 - 0.8);
   }
   const DESIGNS = {
@@ -46,6 +59,8 @@ Game.props = (function () {
       B(paint2, 2.6, 2.6, 5.0, 0, 2.55, -1.7);                                // cargo box
       if (rand() < 0.4) B([0.30, 0.33, 0.24], 2.7, 0.2, 5.1, 0, 3.95, -1.7);  // canvas cover
       for (const z of [-4.0, -2.9, -1.8, -0.7]) B(DARK, 2.66, 0.12, 0.12, 0, 3.7, z);
+      for(const y of [1.49,1.96,2.43]) B(paint,2.65,.08,5.04,0,y,-1.7);
+      for(const z of [-3.8,-2.4,-1,.4]) B(DARK,2.68,2.64,.075,0,2.56,z);
       cab(T, rand, paint, 2.2);
       Cy(CHROME, 0.6, 1.3, 1.25, 0.8, 0.5, { rx: R2 });
       wheels(T, rand, [[-1.15, 3.9], [1.15, 3.9], [-1.15, -0.8], [1.15, -0.8], [-1.15, -2.4], [1.15, -2.4]], 1.1, 0.45, 0.55);
@@ -55,7 +70,11 @@ Game.props = (function () {
       const P = [], T = toolbox(P), { B, Cy } = T, paint = pick(PAINTS, rand);
       B(DARK, 2.1, 0.35, 8.2, 0, 0.95, 0.3);
       Cy(rand() < 0.6 ? SILVER : pick(PAINTS, rand), 2.3, 6.4, 0, 2.5, -1.7, { rx: R2 });   // the tank, lying along the truck
-      Cy(DARK, 0.7, 0.2, 0, 3.7, -1.2); B(DARK, 0.4, 2.0, 0.05, 1.25, 2.2, -4.7);
+      Cy(DARK, 0.7, 0.2, 0, 3.7, -1.2);
+      for(const z of [-4.6,-2.7,-.8,1.1]) Cy(DARK,2.36,.1,0,2.5,z,{rx:R2});
+      B([.72,.29,.08],2.32,.15,6.36,0,2.5,-1.7);
+      for(const s of [-1,1]) B(DARK,.055,2.48,.055,s*.24,2.45,-4.96);
+      for(let i=0;i<8;i++) B(CHROME,.52,.052,.05,0,1.32+i*.32,-4.96);
       cab(T, rand, paint, 2.2);
       wheels(T, rand, [[-1.15, 3.9], [1.15, 3.9], [-1.15, -0.8], [1.15, -0.8], [-1.15, -2.4], [1.15, -2.4]], 1.1, 0.45, 0.55);
       return { parts: P, L: 9.0, W: 2.6 };

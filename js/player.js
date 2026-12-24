@@ -34,7 +34,7 @@ Game.player = (function () {
 
     window.addEventListener("keydown", (e) => {
       keys[e.code] = true;
-      if (e.code === "KeyP") toggle();
+      if (e.code === "KeyP" && !Game.room && !e.repeat && !Game.armory.inspecting && !document.getElementById("options").open) toggle();
       if (active && !e.repeat && e.code === "KeyB") toggleBike();
       if (active && e.code === "KeyC" && !e.repeat) toggleCrouch();
       if (active && e.code === "KeyE" && !e.repeat) interact();

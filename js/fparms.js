@@ -260,7 +260,7 @@ Game.fparms = (function () {
     for (const key in parts) {
       parts[key].forEach((m) => m.computeWorldMatrix(true));
       const merged = BABYLON.Mesh.MergeMeshes(parts[key], true, true);
-      merged.material = mats[key]; merged.parent = vm; merged.renderingGroupId = 1;
+      merged.name="fallbackGun"; merged.material = mats[key]; merged.parent = vm; merged.renderingGroupId = 1;
       merged.isPickable = false; merged.alwaysSelectAsActiveMesh = true;
     }
   }
@@ -277,12 +277,34 @@ Game.fparms = (function () {
       poly: solid("fpPoly", 0.17, 0.16, 0.14, 0.10, 16)
     };
     // Subtle machining marks on the receiver and sight.
-    const grain=new BABYLON.DynamicTexture("brushed metal",256,scene,true);
+    const grain=new BABYLON.DynamicTexture("brushed metal",512,scene,true);
     const ctx=grain.getContext(), random=U.rng(317);
-    ctx.fillStyle="#dfdfdf";ctx.fillRect(0,0,256,256);
-    for(let i=0;i<2400;i++){
-      ctx.fillStyle=random()<.5?"#151b2430":"#ffffff70";
-      ctx.fillRect(random()*256,random()*256,random()*24,.7);
+    ctx.fillStyle="#dfdfdf";ctx.fillRect(0,0,512,512);
+    // Stencils line up with the receiver and stock UV islands in tools/carbine.py.
+    ctx.fillStyle="#32302c";ctx.font="900 42px sans-serif";
+    ctx.fillText("ROOK",69,132);
+    ctx.fillRect(65,143,136,4);
+    ctx.font="bold 15px monospace";ctx.fillText("LA   /   01",79,164);
+    ctx.fillStyle="#141820";ctx.font="bold 7px monospace";
+    ctx.fillText("ROOK  /  01",308,81);
+    ctx.fillText("LA",441,135);
+    for(let i=0;i<4;i++)ctx.fillRect(437+i*5,139,3,8);
+    // Fine wear plus broad finish variation survive different mip levels.
+    for(let i=0;i<90;i++){
+      const x=random()*512,y=random()*512,r=16+random()*45;
+      const blot=ctx.createRadialGradient(x,y,0,x,y,r);
+      blot.addColorStop(0,"#302c2330");blot.addColorStop(1,"#302c2300");
+      ctx.fillStyle=blot;ctx.fillRect(x-r,y-r,2*r,2*r);
+    }
+    for(let i=0;i<22000;i++){
+      ctx.fillStyle=random()<.5?"#151b2444":"#ffffffaa";
+      ctx.fillRect(random()*512,random()*512,random()*7,.9);
+    }
+    for(let i=0;i<320;i++){
+      const x=random()*512,y=random()*512;
+      ctx.strokeStyle=i%2?"#ffffffb0":"#312c2880";
+      ctx.lineWidth=.65;
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+random()*25,y+random()*12-6);ctx.stroke();
     }
     grain.update();
     mats.gun.diffuseTexture=grain;
@@ -425,5 +447,5 @@ Game.fparms = (function () {
 
   // an extra pair of arms for something else to own (the bike builds arms that grip its handlebars)
   function makeArm(H, parent) { return buildArm(H, parent); }
-  return { kick, get rifle(){return vm;}, init, attach, detach, update, params, setArmed, isArmed, togglePanel, makeArm, _dbg: () => ({ vm, vmFree, freeArms }) };
+  return { kick, get grain(){return mats.gun.diffuseTexture;}, get rifle(){return vm;}, init, attach, detach, update, params, setArmed, isArmed, togglePanel, makeArm, _dbg: () => ({ vm, vmFree, freeArms }) };
 })();

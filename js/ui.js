@@ -97,6 +97,38 @@ Game.ui = (function () {
   }
   #laXhair.optic i{display:none}
   #laXhair.optic::after{content:"";position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:#ff4322;box-shadow:0 0 4px #ff1900,0 0 1px black}
+  #laHud, #laTouch .laBtn{font-family:Tektur,Arial,sans-serif}
+  #laTouch .laBtn{border-width:1px;background-color:#09111599;font-size:10px;letter-spacing:.04em;
+    border-color:#ffffff87;flex-direction:column;gap:3px;box-shadow:inset 0 0 0 3px #080e1159}
+  #laTouch .laBtn.top{border-radius:5px;font-size:9px;box-shadow:none;background-color:#0c151acc}
+  #laTouch .laBtn.fire{background:#3c2615aa;border:2px solid #ffbb64;font-size:12px}
+  #laTouch .laBtn:is(.lock,.on){background-color:#835421dc;border-color:#ffc465}
+  #laTouch .laBtn::before{content:"";width:22px;height:22px;background:currentColor;mask:var(--symbol) center/contain no-repeat}
+  #laTouch .laBtn.top::before{width:18px;height:18px}
+  #laTouch .laBtn.fire::before{width:32px;height:32px;color:#ffd78a}
+  #laTouch .laBtn.ride::before,#laTouch.riding .bik::before{display:none}
+  #laTouch .laBtn.ride{font-size:12px}
+  #laTouch .laJoy{border:1px solid #fffc;background:radial-gradient(#15191a80,#15191a38);box-shadow:inset 0 0 0 5px #0002}
+  #laTouch .laKnob{border:1px solid #fffd;box-sizing:border-box;background:#efe8d399}
+  #laHud #laHealth,#laHud #laTeam,#laHud #laAmmo{box-sizing:border-box;background:#0a141cba;border-radius:3px;padding:7px 10px}
+  #laHud #laHealth{display:flex;gap:8px;align-items:center;flex-direction:row-reverse;font-weight:700;letter-spacing:.04em;font-size:12px}
+  #laHealth .bar{flex:1;height:6px;border:0;border-radius:1px;margin:0;background:#ffffff30}
+  #laHealth .fill{background:#85dfae}
+  #laHud #laTeam{display:flex;justify-content:space-between;align-items:center;gap:8px;letter-spacing:.06em;font-size:11px}
+  .laTouch #laTeam{width:150px}
+  #laTeam b:first-child{color:#89cfff}#laTeam b:last-child{color:#ff9682}
+  #laTeam b{font-size:13px}
+  #laHud #laAmmo{display:flex;align-items:center;gap:9px;flex-direction:row-reverse;max-width:206px}
+  #laHud #laAmmo b{font-size:24px;color:#ffda92}
+  #laHud #laAmmo small{max-width:120px;font-size:10px;font-weight:600;letter-spacing:.055em}
+  #laHud #laPrompt,#laHud #laToast{font-family:Arial,sans-serif;background:#101719ca;border-left:2px solid #fcc272;border-radius:2px}
+  body.laTouch #laHud #laPrompt{bottom:12%;padding:6px 12px}
+  body.laTouch #laHud #laToast{bottom:22%}
+  @media(max-width:700px){
+    body.laTouch #laHud #laHealth,body.laTouch #laHud #laTeam{width:120px;padding:6px}
+    body.laTouch #laHud #laTeam{gap:4px;font-size:9px}
+    body.laTouch #laHud #laTeam b{font-size:11px}
+  }
   #laPlay{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:14px 30px;font:700 18px sans-serif;background:rgba(0,0,0,.65);
           color:#fff;border:2px solid #fff;border-radius:12px;z-index:30;display:none;pointer-events:auto}`;
 
@@ -108,8 +140,26 @@ Game.ui = (function () {
     return e;
   }
 
+  // Single-colour vector marks stay legible across resolutions and button states.
+  const symbols={
+    fire:"M12 2a10 10 0 1 0 .001 0M12 7a5 5 0 1 0 .001 0M12 11v2M11 12h2",
+    jump:"M12 20V4M5 11l7-7 7 7M4 20h16",
+    sit:"M15 3a2 2 0 1 0 .001 0M14 8l-6 5 8 2-2 6M12 10l5 2 4-2M8 13l-3 5h6",
+    aim:"M12 4a8 8 0 1 0 .001 0M12 1v6M12 17v6M1 12h6M17 12h6",
+    spr:"M5 13l7-7 7 7M5 20l7-7 7 7",
+    wpn:"M2 13h3l4-4h13v2H11l-1 2 2 4-3 1-2-4-5 3Z M13 12l2 4 3-1-2-3M7 8h4",
+    bik:"M5 13a4 4 0 1 0 .001 0M19 13a4 4 0 1 0 .001 0M5 17l5-8 4 8H5M14 17l3-9M14 6h3l2 11M7 8h4",
+    use:"M7 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7l-3 6H9l-6-8q0-3 4 0Z",
+    map:"M2 12Q12-3 22 12Q12 27 2 12ZM12 9a3 3 0 1 0 .001 0",
+    mp:"M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3ZM9 3v15M15 6v15"
+  };
   function holdBtn(cls, label, onDown, onUp) {
     const b = el("div", "laBtn " + cls, touchUI, label);
+    const path=symbols[cls.split(" ").pop()];
+    if(path){
+      const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="'+path+'" fill="none" stroke="white" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+      b.style.setProperty("--symbol",'url("data:image/svg+xml,'+encodeURIComponent(svg)+'")');
+    }
     b.addEventListener("pointerdown", (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} b.classList.add("on"); if (onDown) onDown(); });
     const up = () => { b.classList.remove("on"); if (onUp) onUp(); };
     b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up);
@@ -201,7 +251,7 @@ Game.ui = (function () {
     ["t", "b", "l", "r"].forEach((c) => el("i", c, xhair));
     hitEl = el("div", null, hud); hitEl.id = "laHit";
     const hp = el("div", null, hud); hp.id = "laHealth";
-    const bar = el("div", "bar", hp); healthFill = el("div", "fill", bar); healthNum = el("span", null, hp, "HEALTH 100");
+    const bar = el("div", "bar", hp); healthFill = el("div", "fill", bar); healthNum = el("span", null, hp, "+ 100");
     const am = el("div", null, hud); am.id = "laAmmo"; ammoNum = el("b", null, am, "--"); ammoSub = el("small", null, am, "");
     teamEl = el("div", null, hud); teamEl.id = "laTeam";
     toastEl = el("div", null, hud); toastEl.id = "laToast";
@@ -216,6 +266,17 @@ Game.ui = (function () {
     brief = document.getElementById("brief");
     const deploy = document.getElementById("deploy");
     deploy.disabled = false;
+    deploy.textContent="DEPLOY";
+    for(const button of brief.querySelectorAll("[data-team]")){
+      button.disabled=!!Game.room;
+      button.onclick=()=>{
+        if(Game.room || Game.player.active || button.dataset.team===Game.teams.role)return;
+        Game.teams.role=button.dataset.team;
+        Game.bots.respawnAll();
+        Game.weapons.reset();
+        briefing();
+      };
+    }
     deploy.addEventListener("click", () => {
       deploy.blur();
       Game.player.enter();
@@ -225,24 +286,30 @@ Game.ui = (function () {
 
   function briefing() {
     const team = Game.teams.role;
-    document.getElementById("side").textContent = "TEAM " + team + "  /  20 VS 5  /  " + (Game.room?"ROOM "+Game.room:"LOCAL");
-    document.getElementById("orders").textContent = (team === "A"
-      ? "Five rifles for twenty people. Claim one at camp or reach R for supplies and a single-shot launcher. Eliminate Team B."
-      : "Eliminate Team A. Use the aircraft at the runway or defend on foot.") +
-      (touch ? " Tap USE to interact or RIDE near a bike." : " Press E to interact and M for the map.");
+    document.getElementById("side").textContent = (Game.room?"ROOM "+Game.room:"SOLO") + "  /  DESERT SURVIVAL";
+    for(const button of brief.querySelectorAll("[data-team]"))
+      button.setAttribute("aria-pressed",String(button.dataset.team===team));
+    document.getElementById("orders").textContent = team==="A"
+      ? "Five rifles for twenty survivors. Reach R for supplies and take out Team B."
+      : Game.room && Game.network.guest
+        ? "Defend the airfield. Cover your pilot and eliminate Team A."
+        : "You start armed. Pilot the "+Game.aircraft.type+" or defend the airfield on foot.";
   }
 
-  function renderTeam() { teamEl.innerHTML = "You · Team " + Game.teams.role + "<br>TEAM A alive: <b>" + teamA + "</b><br>TEAM B alive: <b>" + teamB + "</b>"; }
+  function renderTeam() {
+    teamEl.innerHTML="<b>A "+teamA+"</b><span>YOU · "+Game.teams.role+"</span><b>B "+teamB+"</b>";
+  }
   function setTeamInfo(a, b) { teamA = a; teamB = b; if (teamEl) renderTeam(); }
   function setHealth(v) {
     health = Math.max(0, Math.min(100, v));
     healthFill.style.width = health + "%";
-    healthFill.style.background = health > 50 ? "#5c5" : health > 25 ? "#ec4" : "#e44";
-    healthNum.textContent = "HEALTH " + Math.round(health);
+    healthFill.style.background = health > 50 ? "#85dfae" : health > 25 ? "#ec4" : "#e44";
+    healthNum.textContent = "+ " + Math.round(health);
   }
   function toast(text, sec) { if (!toastEl) return; toastEl.textContent = text; toastEl.style.opacity = 1; toastT = sec || 2; }
   function prompt(text) {
     if (!promptEl) return;
+    if(touch && text)text=text.replace("E / USE","USE");
     if (text) { if (promptEl.textContent !== text) promptEl.textContent = text; promptEl.style.display = "block"; }
     else promptEl.style.display = "none";
   }
@@ -256,6 +323,11 @@ Game.ui = (function () {
       shown = act; hud.style.display = act ? "block" : "none";
       if (touch) touchUI.style.display = act ? "block" : "none";
       brief.hidden = act;
+      if(act) {
+        renderTeam();
+        brief.classList.add("viewer");
+        document.getElementById("deploy").textContent="RETURN";
+      }
       if (!act) briefing();
       if (!act) { input.moveX = input.moveY = 0; input.fire = false; }
     }
@@ -265,7 +337,7 @@ Game.ui = (function () {
     let num = "--", sub = "";
     if (W) {
       if (!W.has) { num = "--"; sub = "Find a rifle or reach R"; }
-      else { num = String(W.ammo); sub = W.armed ? "NO RELOAD  -  refill at ammo boxes" : (touch?"Tap WEAPON to draw":"holstered  -  draw with F"); }
+      else { num = String(W.ammo); sub = W.armed ? (W.ammo ? "ROOK" : "REFILL AT R") : (touch?"Tap WEAPON to draw":"holstered  -  draw with F"); }
     }
     if (num !== lastAmmo) { ammoNum.textContent = num; lastAmmo = num; }
     if (sub !== lastSub) { ammoSub.textContent = sub; lastSub = sub; }

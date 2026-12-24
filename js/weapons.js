@@ -41,7 +41,7 @@ Game.weapons = (function () {
   function giveGun(rounds) {
     has = true; ammo = rounds;
     if (Game.fparms) Game.fparms.setArmed(true);
-    if (Game.ui) Game.ui.toast("You picked up a rifle", 2);
+    if (Game.ui && Game.player.active) Game.ui.toast("Rook equipped", 2);
   }
   function addAmmo(n) { ammo += n; }
   function status() { return { has, ammo, armed: !!(Game.fparms && Game.fparms.isArmed()), spread }; }
@@ -110,6 +110,7 @@ Game.weapons = (function () {
     spots.forEach((s, i) => {
       const root = template.clone("pickupGun" + i);
       root.position.set(s.x, s.y + 0.14, s.z); root.rotation.set(0, (i * 2.399) % 6.283, 0.04); root.isPickable = false;
+      Game.armory.equip(root,true);
       guns.push({ id: i, x: s.x, y: s.y, z: s.z, root, marker: null, taken: false });
     });
     template.dispose();

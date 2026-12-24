@@ -11,7 +11,7 @@ rooms = {}
 async def files(request):
     name = request.match_info.get("name") or "index.html"
     path = (ROOT / name).resolve()
-    if not path.is_relative_to(ROOT) or not path.is_file() or path.suffix not in {".js",".html",".glb",".webp",".jpg",".wav",".mp3",".ogg"}:
+    if not path.is_relative_to(ROOT) or not path.is_file() or path.suffix not in {".js",".html",".glb",".webp",".ttf",".jpg",".wav",".mp3",".ogg"}:
         raise web.HTTPNotFound()
     return web.FileResponse(path)
 

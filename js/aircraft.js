@@ -11,6 +11,7 @@ Game.aircraft = (() => {
   let motion,
     scene,
     root,
+    gear,
     rotor,
     tail,
     model,
@@ -29,12 +30,19 @@ Game.aircraft = (() => {
   const forward = (yaw) => new V(Math.sin(yaw), 0, Math.cos(yaw));
   const floor = () => Game.world.heightAt(p.x, p.z);
   function build() {
-    root = new BABYLON.TransformNode("airframe", scene);
-    rotor = new BABYLON.TransformNode("rotor", scene);
+    ({root,rotor,tail,gear}=makeAirframe(scene,model,mats));
+    root.position=p;
+    root.rotation.y=heading;
+    for(const m of root.getChildMeshes())m.computeWorldMatrix(true);
+  }
+  function makeAirframe(scene,model,mats) {
+    const root = new BABYLON.TransformNode("airframe", scene);
+    const rotor = new BABYLON.TransformNode("rotor", scene);
     rotor.parent = root;
-    tail = new BABYLON.TransformNode("tail hub", scene);
+    const tail = new BABYLON.TransformNode("tail hub", scene);
     tail.parent = root;
-    tail.position.set(0.26, 1.35, -6.78);
+    const gear=new BABYLON.TransformNode("landing gear",scene);
+    gear.parent=root;
     function part(m, color, x, y, z, rx = 0, parent = root) {
       m.parent = parent;
       m.position.set(x, y, z);
@@ -51,7 +59,7 @@ Game.aircraft = (() => {
     const box = (c, width, height, depth, x, y, z, rx, parent) =>
       part(MB.CreateBox("hull", { width, height, depth }, scene), c, x, y, z, rx, parent);
     // Loft an airfoil or fin between its four corners.
-    function panel(color, points, thickness) {
+    function panel(color, points, thickness, parent=root) {
       const mesh = new BABYLON.Mesh("panel", scene),
         data = new BABYLON.VertexData();
       const positions = [],
@@ -78,9 +86,46 @@ Game.aircraft = (() => {
       data.uvs=uv;
       data.applyToMesh(mesh);
       mesh.convertToFlatShadedMesh();
-      part(mesh, color, 0, 0, 0);
+      part(mesh, color, 0, 0, 0,0,parent);
+    }
+    // Fuselage sections run from tail to nose. The seam on the underside
+    // lets panel lines wrap around the body without stretching across it.
+    function loft(color, sections, power=1, sides=24) {
+      const data=new BABYLON.VertexData(), mesh=new BABYLON.Mesh("skin",scene);
+      const positions=[],indices=[],normals=[],uvs=[];
+      const shape=t=>Math.sign(t)*Math.pow(Math.abs(t),power);
+      sections.forEach(([z,y,w,h,x=0],i)=>{
+        for(let j=0;j<=sides;j++){
+          const a=j*2*Math.PI/sides;
+          positions.push(x+w*shape(Math.sin(a)), y-h*shape(Math.cos(a)), z);
+          uvs.push(j/sides*2,z*.33);
+          if(i && j){
+            const k=i*(sides+1)+j, l=k-sides-1;
+            indices.push(l-1,k-1,k,l-1,k,l);
+          }
+        }
+      });
+      BABYLON.VertexData.ComputeNormals(positions,indices,normals);
+      Object.assign(data,{positions,indices,normals,uvs});
+      data.applyToMesh(mesh);part(mesh,color,0,0,0);
+    }
+    function strut(color,a,b,radius,parent=root){
+      const start=V.FromArray(a),end=V.FromArray(b);
+      const axis=end.subtract(start), mid=V.Center(start,end);
+      const m=MB.CreateCylinder("strut",{height:axis.length(),diameter:radius*2,tessellation:10},scene);
+      part(m,color,mid.x,mid.y,mid.z,0,parent);
+      m.rotationQuaternion=BABYLON.Quaternion.FromUnitVectorsToRef(V.Up(),axis.normalize(),new BABYLON.Quaternion());
+    }
+    function wheel(x,z,r){
+      const y=-1.5+r;
+      strut("grey",[x*.73,-.18,z-.16],[x,y,z],.066,gear);
+      strut("dark",[x*.73,-.35,z+.43],[x,y+.12,z],.038,gear);
+      strut("dark",[x-.11,y,z],[x+.11,y,z],r,gear);
+      strut("steel",[x-.12,y,z],[x+.12,y,z],r*.6,gear);
+      strut("dark",[x-.13,y,z],[x+.13,y,z],r*.31,gear);
     }
     model.build({
+      loft, strut, wheel, rotor, tail,
       box,
       panel,
       tailBlade: (...args) => box(...args, 0, tail),
@@ -94,23 +139,30 @@ Game.aircraft = (() => {
           ...a,
         ),
     });
-    // Bake fixed parts by finish before placing the airframe. Moving blades stay independent.
-    const batches=new Map();
-    for(const m of root.getChildMeshes(true)){
-      if(!batches.has(m.material))batches.set(m.material,[]);
-      batches.get(m.material).push(m);
+    // Merge separately for each articulation so moving parts keep their pivots.
+    for(const parent of [root,gear,rotor,tail]){
+      const batches=new Map();
+      for(const m of parent.getChildMeshes(true)){
+        if(!batches.has(m.material))batches.set(m.material,[]);
+        batches.get(m.material).push(m);
+      }
+      for(const [material,group] of batches){
+        if(group.length<2)continue;
+        const md=group[0].metadata;
+        const merged=BABYLON.Mesh.MergeMeshes(group,true,true);
+        merged.parent=parent;merged.material=material;
+        merged.name="airframe_"+material.name;
+        merged.metadata=md;merged.isPickable=parent===root;
+      }
     }
-    for(const [material,group] of batches){
-      if(group.length<2)continue;
-      const md=group[0].metadata;
-      const merged=BABYLON.Mesh.MergeMeshes(group,true,true);
-      merged.parent=root;merged.material=material;
-      merged.name="airframe_"+material.name;
-      merged.metadata=md;merged.isPickable=true;
-    }
-    root.position = p;
-    root.rotation.y = heading;
-    for (const m of root.getChildMeshes()) m.computeWorldMatrix(true);
+    tail.position.set(.29,1.37,-6.78);
+    return {root,rotor,tail,gear};
+  }
+  function retractGear(height){
+    if(!jet())return;
+    const t=clamp((height-2)/12,0,1);
+    gear.position.y=t*t*(3-2*t)*1.32;
+    gear.setEnabled(t<.99);
   }
   function reset(kind = Math.random() < 0.5 ? "jet" : "helicopter") {
     if (air.flying) leave();
@@ -140,23 +192,27 @@ Game.aircraft = (() => {
     trigger = false;
     build();
   }
-  function init(s) {
-    scene = s;
+  function finishes(s) {
+    const mats={};
     for (const [name, color] of Object.entries({
+      steel: "#606564",
+      rubber: "#121717",
+      sand: "#988767",
       olive: "#515c42",
       dark: "#242832",
       grey: "#77848b",
       glass: "#26495c",
       paint: "#dbcfa7",
       red: "#ca4332",
-      heat: "#ff9642",
+      heat: "#342822",
       rocket: "#cdb887",
     })) {
       const mat = (mats[name] = new BABYLON.StandardMaterial(name, s));
       mat.backFaceCulling = false;
+      mat.twoSidedLighting = true;
       mat.diffuseColor = BABYLON.Color3.FromHexString(color);
       mat.specularColor.setAll(name === "glass" ? 0.8 : 0.15);
-      if (name === "heat" || name === "rocket") mat.emissiveColor.set(0.9, 0.3, 0.04);
+      if (name === "rocket") mat.emissiveColor.set(0.9, 0.3, 0.04);
     }
     const panels=new BABYLON.DynamicTexture("aircraft panels",512,s,true);
     const ctx=panels.getContext(), rand=Game.utils.rng(718);
@@ -181,9 +237,14 @@ Game.aircraft = (() => {
     mats.grey.diffuseColor.set(.59,.64,.67);
     const reflection=Game.surfaces.texture(s,"sky.jpg");
     reflection.coordinatesMode=BABYLON.Texture.SPHERICAL_MODE;
-    reflection.level=.37;
+    reflection.level=.23;
     mats.glass.reflectionTexture=reflection;
     mats.glass.specularPower=88;
+    return mats;
+  }
+  function init(s) {
+    scene=s;
+    Object.assign(mats,finishes(s));
     hud = document.createElement("div");
     hud.style.cssText =
       "position:fixed;top:16%;left:50%;transform:translateX(-50%);color:#fff4c7;background:#101811cf;padding:7px 12px;text-align:center;font:bold 12px monospace;pointer-events:none;white-space:pre-line;z-index:8";
@@ -299,6 +360,7 @@ Game.aircraft = (() => {
     altitude = motion.height;
     air.speed = motion.speed;
     root.rotation.set(-motion.pitch, heading, motion.roll);
+    retractGear(motion.height);
     rotor.rotation.y += dt * 30 * motion.rpm;
     tail.rotation.x += dt * 51 * motion.rpm;
     if (motion.damage > 0) {
@@ -325,13 +387,13 @@ Game.aircraft = (() => {
       Number(keys.Space || u.sprint || false) - Number(keys.ControlLeft || keys.KeyC || u.aim || false),
     );
     if (!air.flying) return;
-    cam.position.copyFrom(p.add(forward(heading).scale(-14)));
-    cam.position.y = Math.max(cam.position.y + 7, Game.world.heightAt(cam.position.x, cam.position.z) + 1);
+    cam.position.copyFrom(p.add(forward(heading).scale(jet() ? -21 : -16)));
+    cam.position.y = Math.max(cam.position.y + (jet() ? 9.4 : 8), Game.world.heightAt(cam.position.x, cam.position.z) + 1);
     cam.rotation.set(pitch, heading + yaw, 0);
     cam.fov = 1.05;
     cam.computeWorldMatrix(true);
     // Keep the crosshair clear when the camera looks through the aircraft.
-    const through = V.Dot(cam.getForwardRay().direction, p.subtract(cam.position).normalize()) > 0.965;
+    const through = V.Dot(cam.getForwardRay().direction, p.subtract(cam.position).normalize()) > 0.987;
     for (const m of root.getChildMeshes()) m.visibility = through ? 0.23 : 1;
   }
   const solid = (m) =>
@@ -561,6 +623,7 @@ Game.aircraft = (() => {
   function sync([kind, x, y, z, rx, ry, rz, hp, running, speed, projectiles]) {
     if (air.type !== kind) reset(kind);
     p.set(x, y, z);
+    retractGear(p.y-floor()-1.7);
     root.rotation.set(rx, ry, rz);
     Object.assign(air, { hp, running, speed });
     root.setEnabled(hp > 0);
@@ -572,5 +635,5 @@ Game.aircraft = (() => {
       m.rotation.set(Math.acos(clamp(dy, -1, 1)), Math.atan2(dx, dz), 0);
     });
   }
-  return Object.assign(air, { snapshot, sync, init, reset, update, interact, control, damage, fire, leave });
+  return Object.assign(air, { finishes, makeAirframe, snapshot, sync, init, reset, update, interact, control, damage, fire, leave });
 })();

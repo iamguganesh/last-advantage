@@ -45,6 +45,43 @@ const { chromium } = require("playwright"),
     await page.locator("#lookSpeed").fill("125");
     assert.equal(await page.evaluate(()=>Game.settings.sensitivity),1.25);
     await page.getByRole("button",{name:"DONE"}).tap();
+    assert.ok(await page.evaluate(()=>Game.armory.ready), "local GLB loaded");
+    await page.locator("#inspect").tap({timeout:60000});
+    const alpha=await page.evaluate(()=>{
+      Game.armory.render();
+      return BABYLON.EngineStore.LastCreatedScene.activeCamera.alpha;
+    });
+    await page.mouse.move(340,180);
+    await page.mouse.down();
+    await page.mouse.move(470,190);
+    await page.mouse.up();
+    assert.notEqual(await page.evaluate(()=>BABYLON.EngineStore.LastCreatedScene.activeCamera.alpha),alpha);
+    const original=await page.evaluate(()=>Game.aircraft.type);
+    for(const type of ["helicopter","jet","rook"]){
+      await page.locator('[data-preview="'+type+'"]').tap();
+      assert.ok(await page.evaluate(({original,type})=>{
+        Game.armory.render();
+        const scene=BABYLON.EngineStore.LastCreatedScene;
+        const active=scene.transformNodes.filter(n=>n.name==="airframe" && n.isEnabled());
+        return Game.aircraft.type===original && active.length===(type==="rook"?0:1)
+          && (type==="rook" || active[0].getChildMeshes().every(m=>m.material && m.getTotalIndices()>0));
+      },{original,type}));
+    }
+    await page.locator("#back").tap();
+    assert.ok(await page.evaluate(()=>!Game.armory.inspecting && !Game.player.active));
+    for(const team of ["A","B","A"]){
+      await page.locator('[data-team="'+team+'"]').tap();
+      assert.ok(await page.evaluate(t=>{
+        const field=Game.scene.getMeshByName("Rook.Field");
+        const view=Game.scene.getMeshByName("Rook.View");
+        return Game.teams.role===t && Game.bots.list.length===24 &&
+          Game.bots.list.filter(b=>b.team==="A").length===(t==="A"?19:20) &&
+          Game.weapons.status().ammo===(t==="A"?0:90) &&
+          Game.weapons.guns.every(g=>g.root.geometry===field.geometry) &&
+          Game.bots.list.every(b=>b.gun.geometry===field.geometry) &&
+          view.parent===Game.fparms.rifle && !Game.scene.getMeshByName("fallbackGun");
+      },team),"Loadout and field mesh for "+team);
+    }
     const metrics = await page.evaluate(() => {
       Game.engine.stopRenderLoop();
       document.getElementById("deploy").click();

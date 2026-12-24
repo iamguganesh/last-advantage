@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="preload" as="image" href="textures/deploy.webp">
 <title>Last Advantage</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: sans-serif; }
@@ -10,16 +11,36 @@
   #rotate { display: none; position: fixed; inset: 0; z-index: 99; background: #000; color: #fff; align-items: center;
             justify-content: center; text-align: center; font: 20px sans-serif; padding: 20px; }
   @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }   /* phones: ask for landscape */
-  #brief { position:fixed; inset:0; pointer-events:none; color:#faf6e6; padding:0 7vw;
-    background:linear-gradient(90deg,#101916ed,rgba(16,25,22,.73) 35%,transparent 85%);
-    display:flex; flex-direction:column; justify-content:center; align-items:flex-start; }
-  #brief[hidden]{ display:none }
-  #brief small { color:#eed188; font:700 clamp(10px,2.8vh,14px) monospace; letter-spacing:.14em }
-  #brief h1 { font:900 min(13vh,10vw)/.9 Arial,sans-serif; margin:3vh 0; letter-spacing:-.06em }
-  #brief p { max-width:min(390px,65vw); font:normal clamp(12px,3vh,17px)/1.45 Arial,sans-serif; margin:0 0 4vh }
-  #deploy { cursor:pointer; pointer-events:auto; background:#ebc172; color:#15201a; border:0;
-    padding:1em 2.5em; font:bold 14px monospace; letter-spacing:.12em }
-  #deploy:hover,#deploy:focus-visible { background:#ffe1a3 }
+  @font-face{font-family:Tektur;src:url(textures/tektur.ttf) format("truetype");font-weight:400 900;font-display:swap}
+  #brief{position:fixed;inset:0;isolation:isolate;z-index:9;color:#fffbef;
+    background:linear-gradient(90deg,#070e10e3 0%,#0c1215b0 34%,transparent 69%),
+      linear-gradient(0deg,#080b0c8c,transparent 25%),#171a17 url(textures/deploy.webp) 75% center/cover;
+    display:flex;flex-direction:column;align-items:flex-start;justify-content:center;
+    padding:0 max(6vw,env(safe-area-inset-left));font-family:Tektur,Arial,sans-serif}
+  #brief[hidden]{display:none}
+  #brief small{display:flex;align-items:center;gap:.9em;color:#ffd080;font:700 clamp(10px,2.3vh,16px) Tektur,sans-serif;letter-spacing:.14em}
+  #brief small:before,#deploy:after{content:"";display:block;width:1.65em;height:.94em;transform:skewX(-24deg);
+    background:repeating-linear-gradient(90deg,currentColor 0 22%,transparent 22% 38%)}
+  #brief h1{font:900 min(11.8vh,7vw)/.89 Tektur,Arial,sans-serif;letter-spacing:-.025em;
+    transform:skew(-7deg);margin:3.8vh 0 5vh;text-shadow:0 3px 14px #0003}
+  #brief h1 span{color:#ffbe59}
+  #brief p{max-width:min(41vw,510px);min-height:2.8em;margin:2vh 0 4vh;font:500 clamp(12px,2.7vh,19px)/1.4 Arial,sans-serif;color:#f0eee7}
+  #roles{display:flex;gap:.5em}
+  #brief button{cursor:pointer;font:700 clamp(11px,2.5vh,16px) Tektur,Arial,sans-serif;letter-spacing:.08em;color:#fff}
+  #roles button{border:1px solid #ffffff47;padding:0 1.1em;height:clamp(40px,8vh,58px);background:#161c1f80}
+  #roles button[aria-pressed=true]{border-color:#ffc361;background:#e5ab4324;box-shadow:inset 0 -3px #f8ba56;color:#ffcf7a}
+  #roles button:disabled:not([aria-pressed=true]){opacity:.5}
+  #brief button:disabled{cursor:default}
+  #brief #deploy{display:flex;align-items:center;justify-content:space-between;gap:3em;
+    color:#161713;border:0;padding:0 1.6em;min-height:clamp(45px,9vh,68px);min-width:min(33vw,330px);
+    background:linear-gradient(100deg,#ffd080,#efa334);font-size:clamp(14px,3vh,21px);
+    clip-path:polygon(0 0,100% 0,100% 77%,95% 100%,0 100%)}
+  #brief #deploy:disabled{filter:grayscale(.8);opacity:.68}
+  #brief button:enabled:hover,#brief button:focus-visible{filter:brightness(1.24)}
+  #brief.viewer{background:none;pointer-events:none;justify-content:flex-end;padding-bottom:4vh}
+  #brief.viewer>*:not(button){display:none}
+  #brief.viewer button{pointer-events:auto}
+  @media(max-height:350px){#brief p{margin-bottom:2vh}#brief h1{margin:2vh 0 3vh}}
   #optionsOpen,#options button,#preset{background:#22312c;color:#fff5dc;border:1px solid #9d9d87;
     padding:10px 16px;font:bold 13px monospace;pointer-events:auto;cursor:pointer}
   #optionsOpen{position:absolute;top:6vh;right:max(5vw,env(safe-area-inset-right))}
@@ -32,6 +53,25 @@
   #lookSpeed{width:100%;margin:0 0 10px}
   #options input[type=checkbox]{width:20px;height:20px;flex-shrink:0}
   .largeTargets #laTouch .laBtn:not(.top){scale:1.1}
+  #brief #inspect,#back{cursor:pointer;pointer-events:auto;font:700 clamp(11px,2.5vh,16px) Tektur,Arial,sans-serif;
+    background:#111a1cd6;letter-spacing:.08em;color:#ffe1a3;border:1px solid #f2d8ac7d;padding:0 1.1em;min-height:42px}
+  #launch{display:flex;gap:1vw}
+  #brief.viewer #launch{display:flex;pointer-events:auto}
+  #brief.viewer #inspect{display:none}
+  #showcase{position:fixed;inset:0;z-index:15;color:#fff;touch-action:none;cursor:grab;user-select:none;
+    font:600 clamp(11px,2.5vh,17px) Tektur,Arial,sans-serif;letter-spacing:.12em;
+    background:radial-gradient(ellipse at center,transparent 26%,#03090999 97%)}
+  #showcase:active{cursor:grabbing}
+  #showcase header{position:absolute;top:6%;left:6%;color:#ffc671}
+  #showcase strong{display:block;font:900 7vh/1.2 Tektur,sans-serif;color:white;letter-spacing:-.03em}
+  #back{position:absolute;right:6%;top:6%}
+  #showcase footer{position:absolute;left:6%;bottom:6%;right:6%;display:flex;justify-content:space-between}
+  #showcase footer span{color:#ffd08c;align-self:center}
+  #showcase nav{display:flex;gap:4px}
+  #showcase nav button{font:inherit;cursor:pointer;background:#111a20ad;color:white;border:1px solid #ffffff45;min-height:44px;padding:0 1em}
+  #showcase nav button[aria-pressed=true]{color:#ffcf7a;border-color:#ffc361}
+  @media(max-width:540px){#showcase footer{align-items:center;flex-direction:column-reverse;gap:12px}
+    #showcase strong{font-size:7vw}}
 </style>
 </head>
 <body>
@@ -39,10 +79,24 @@
 <div id="rotate">Please rotate your phone to landscape</div>
 <section id="brief">
   <small id="side">LOADING TERRAIN</small>
-  <h1>LAST<br>ADVANTAGE</h1>
+  <h1>LAST<br><span>ADVANTAGE</span></h1>
+  <div id="roles" role="group" aria-label="Starting team">
+    <button data-team="A" disabled>TEAM A · 20</button>
+    <button data-team="B" disabled>TEAM B · 5</button>
+  </div>
   <p id="orders">Preparing the battlefield…</p>
-  <button id="deploy" disabled>DEPLOY</button>
+  <div id="launch"><button id="deploy" disabled>LOADING</button>
+    <button id="inspect" disabled>ARMORY</button></div>
   <button type="button" id="optionsOpen">SETTINGS</button>
+</section>
+<section id="showcase" hidden aria-label="Equipment inspection">
+  <header>ARMORY<strong id="modelName">ROOK</strong></header>
+  <button id="back">BACK</button>
+  <footer><nav aria-label="Equipment">
+    <button data-preview="rook">RIFLE</button>
+    <button data-preview="helicopter">HELICOPTER</button>
+    <button data-preview="jet">JET</button>
+  </nav><span>DRAG TO ROTATE</span></footer>
 </section>
 <dialog id="options" aria-labelledby="optionsTitle">
   <form method="dialog">
@@ -87,6 +141,7 @@
 <script src="js/grass.js"></script>
 <script src="js/player.js"></script>
 <script src="js/fparms.js"></script>
+<script src="js/armory.js"></script>
 <script src="js/bike.js"></script>
 <script src="js/teams.js"></script>
 <script src="js/weapons.js"></script>

@@ -279,6 +279,7 @@ Game.bots = (function () {
     add("uni",root);add("gear",root);b.head=add("head",root,true);
     b.head.setPivotPoint(new BABYLON.Vector3(0,1.55,0));
     b.gun = add("gun", root);
+    Game.armory.equip(b.gun);
     b.hasGun = team === "B";
     b.ammo = b.hasGun ? Game.config.teamB.gunRounds : 0;
     b.gun.setEnabled(b.hasGun);
